@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#5c1f2e">
+<meta name="theme-color" content="#1d4e89">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -22,15 +22,15 @@
 /* VOICE: a working front-desk console — calm, exact, fast to scan
    IDEA: the hotel key rack; every room is a tag on the board, its colour is its state
    PICTURE: the live key rack on Recepción; the tape chart on Rack
-   COLOUR and TYPE: Casa Ceci wine band and logo, warm white desk, Cabo sea-teal accent for "today"; Cormorant for titles, Archivo for data
+   COLOUR and TYPE: Casa Ceci blue band and logo, white desk, bright blue accent for "today"; Cormorant for titles, Archivo for data
    LAYOUT: band with business date and modules, working surface below, reservation + folio in a sheet */
 :root{color-scheme:light dark;
---bg:light-dark(#f7f3f2,#120c0e);--pn:light-dark(#ffffff,#1b1316);--pn2:light-dark(#f8f2f2,#231a1d);
---ink:light-dark(#24141a,#f2e8ea);--mu:light-dark(#6f5a60,#ae979d);--ln:light-dark(#e8dddd,#35272b);
---band:light-dark(#5c1f2e,#3b121d);--pri:light-dark(#7a2638,#e69aae);--priI:light-dark(#fff,#2a0b13);
---acc:light-dark(#0e7c7b,#45c9c0);--accS:light-dark(#dff2f0,#0f2b2a);
---ok:light-dark(#2b8a3e,#51cf66);--dirty:light-dark(#d9480f,#ff8a4c);--insp:light-dark(#1971c2,#5aa7f0);--ooo:light-dark(#7d7377,#6f6669);
---in:light-dark(#6b2335,#8e3550);--cf:light-dark(#b85c76,#a84a66);--out:light-dark(#cbbfc2,#4a3d41);--bad:light-dark(#c92a2a,#ff6b6b)}
+--bg:light-dark(#f4f7fb,#0b1220);--pn:light-dark(#ffffff,#121b2c);--pn2:light-dark(#eff4fa,#172338);
+--ink:light-dark(#0f1d33,#e6edf7);--mu:light-dark(#5a6b80,#93a3b8);--ln:light-dark(#dbe4ef,#24324a);
+--band:light-dark(#1d4e89,#12305a);--pri:light-dark(#1d4e89,#7fb0ec);--priI:light-dark(#fff,#071528);
+--acc:light-dark(#2f80ed,#6aa8ff);--accS:light-dark(#e3efff,#13284a);
+--ok:light-dark(#2b8a3e,#51cf66);--dirty:light-dark(#e8590c,#ff8a4c);--insp:light-dark(#7048e8,#9775fa);--ooo:light-dark(#7a8594,#6b7684);
+--in:light-dark(#1d4e89,#2d64a8);--cf:light-dark(#6b9be0,#4f7fc2);--out:light-dark(#c3ccd8,#3a4658);--bad:light-dark(#c92a2a,#ff6b6b)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Archivo,system-ui,sans-serif;font-variant-numeric:tabular-nums;overflow-x:clip}
@@ -58,6 +58,7 @@ nav a{flex:none;color:#fff;opacity:.78;text-decoration:none;padding:10px 14px;bo
 nav a:hover{opacity:1}
 nav a[aria-current=page]{background:var(--bg);color:var(--ink);opacity:1}
 body.out nav,body.out .tools{display:none}
+.tools .acc{background:#fff!important;color:#1d4e89!important;border-color:#fff!important}
 main{padding:20px max(3vw,14px) 60px;max-width:1500px;margin:0 auto}
 .btn,button.b{border:1px solid var(--ln);background:var(--pn);border-radius:10px;padding:9px 14px;min-height:40px;cursor:pointer;font-weight:600;font-size:14px}
 .btn:hover,button.b:hover{border-color:var(--pri)}
@@ -83,7 +84,7 @@ button:disabled{opacity:.45;cursor:not-allowed}
 .key .t{font-size:12px;opacity:.85}
 .key .g{font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .key .tag{position:absolute;right:26px;top:7px;background:rgba(255,255,255,.92);color:#111;border-radius:6px;font-size:11px;font-weight:700;padding:1px 6px}
-.k-occ{background:var(--in)}.k-limpia{background:light-dark(#2b8a3e,#1f6f31)}.k-sucia{background:light-dark(#d9480f,#b23a0a)}.k-inspeccionada{background:light-dark(#1971c2,#1b5fa3)}.k-fuera{background:var(--ooo)}
+.k-occ{background:var(--in)}.k-limpia{background:light-dark(#2b8a3e,#1f6f31)}.k-sucia{background:light-dark(#d9480f,#b23a0a)}.k-inspeccionada{background:light-dark(#7048e8,#5f3dc4)}.k-fuera{background:var(--ooo)}
 .key.arr{outline:3px solid var(--acc);outline-offset:-3px}
 .cols3{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:16px}
 .cols3 .card{margin:0}
