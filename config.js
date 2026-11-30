@@ -10,4 +10,4 @@ window.FIREBASE_CONFIG = {
 };
 
 // Correos con permisos de administrador (deben coincidir con firestore.rules).
-window.ADMIN_EMAILS = [];
+window.ADMIN_EMAILS = ["guadalupecardo@gmail.com"];

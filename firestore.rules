@@ -6,7 +6,7 @@ service cloud.firestore {
   match /databases/{database}/documents {
     function signedIn() { return request.auth != null; }
     function email() { return request.auth.token.email.lower(); }
-    function isAdmin() { return signedIn() && email() in ['ADMIN_EMAIL']; }
+    function isAdmin() { return signedIn() && email() in ['guadalupecardo@gmail.com']; }
     function isStaff() { return signedIn() && (isAdmin() || exists(/databases/$(database)/documents/staff/$(email()))); }
 
     match /cfg/hotel { allow read: if isStaff(); allow write: if isAdmin(); }
