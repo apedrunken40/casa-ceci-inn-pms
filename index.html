@@ -249,7 +249,7 @@ const surname=n=>{const p=String(n||'').trim().split(/\s+/);return p.length>1?p[
 const conflict=(rid,arr,dep,ex)=>S.res.some(x=>x.id!==ex&&x.room===rid&&(x.status==='conf'||x.status==='in')&&x.arr<dep&&arr<x.dep);
 const opt=(v,l,sel)=>`<option value="${esc(v)}"${String(v)===String(sel)?' selected':''}>${esc(l)}</option>`;
 const fld=(id,l,v,t)=>`<label>${l}<input id="${id}" type="${t||'text'}" value="${esc(v)}"></label>`;
-const incl=c=>c.incl!==false;
+const incl=c=>c.incl===true;
 function splitRoom(P,c){P=+P||0;const iva=+c.iva||0,ish=+c.ish||0,d=Math.min(+c.dsa||0,P);
   if(!incl(c))return {base:r2(P),iva:r2(P*iva/100),ish:r2(P*ish/100),dsa:r2(+c.dsa||0),total:r2(P*(1+(iva+ish)/100)+(+c.dsa||0))};
   const base=r2((P-d)/(1+(iva+ish)/100)),vi=r2(base*iva/100),vs=r2(P-d-base-vi);return {base,iva:vi,ish:vs,dsa:r2(d),total:r2(P)}}
@@ -461,7 +461,7 @@ V.config=()=>{const c=S.cfg;
   return `<section class="card"><h2 style="margin-bottom:10px">Hotel</h2><div class="g3">
   ${fld('c_name','Nombre del hotel',c.name)}${fld('c_cur','Moneda (código ISO)',c.cur)}${fld('c_iva','IVA federal %',c.iva,'number')}${fld('c_ish','ISH Baja California Sur %',c.ish,'number')}${fld('c_dsa','Saneamiento ambiental Los Cabos ($ por habitación por noche)',c.dsa||0,'number')}<label class="ck" style="align-self:end"><input type="checkbox" id="c_incl"${incl(c)?' checked':''}>Los precios ya incluyen impuestos</label>${fld('c_bd','Fecha de negocio',c.bdate,'date')}${fld('c_att','Recamaristas (separadas por coma)',(c.att||[]).join(', '))}
   </div><div class="mf"><button class="btn pri" data-act="savecfg">Guardar datos del hotel</button></div></section>
-  <section class="card"><h2 style="margin-bottom:10px">Precio por habitación</h2><p class="mu" style="margin-top:0">El precio se aplica automáticamente al asignar la habitación en una reserva. Recepción no puede cambiarlo; solo administración.</p><div class="scroll"><table class="stack"><thead><tr><th>Habitación</th><th>Tipo</th><th>Precio por noche (con impuestos)</th><th>Estado</th><th></th></tr></thead><tbody>
+  <section class="card"><h2 style="margin-bottom:10px">Precio por habitación</h2><p class="mu" style="margin-top:0">El precio es por noche <b>antes de impuestos</b>; la app agrega IVA, ISH y saneamiento al cargar cada noche. Se aplica automáticamente al asignar la habitación en una reserva. Recepción no puede cambiarlo; solo administración.</p><div class="scroll"><table class="stack"><thead><tr><th>Habitación</th><th>Tipo</th><th>Precio por noche (más impuestos)</th><th>Estado</th><th></th></tr></thead><tbody>
   ${S.rooms.slice().sort(cmpRoom).map(x=>`<tr><td><b>${esc(x.num)}</b></td><td>${x.area?'Área común':`<select data-rt="${esc(x.id)}">${c.types.map(t=>opt(t.code,t.name,x.type)).join('')}</select>`}</td><td>${x.area?'<span class="mu">No se renta</span>':`<input type="number" min="0" step="1" data-rp="${esc(x.id)}" value="${esc(x.rate??'')}" placeholder="${esc(priceOf('',x.type))}" style="width:140px">`}</td><td class="h-${x.hk}">${HK[x.hk]}</td><td><button class="btn sm dng" data-delroom="${esc(x.id)}">Eliminar</button></td></tr>`).join('')}
   </tbody></table></div><p class="mu" style="font-size:13px">Los cambios de precio se guardan al salir del campo. No modifican reservas ya hechas.</p>
   <div class="g3" style="margin-top:12px">${fld('nr_num','Nombre o número nuevo','')}<label>Tipo<select id="nr_type">${c.types.map(t=>opt(t.code,t.name,'')).join('')}<option value="AREA">Área común (no se renta)</option></select></label>${fld('nr_rate','Precio por noche','','number')}</div><div class="mf"><button class="btn" data-act="addroom">Agregar</button></div></section>
@@ -479,7 +479,7 @@ function setupV(){return `<section class="card setup"><h2>Configura tu hotel</h2
   <div class="mf"><button class="btn pri" data-act="create">Crear hotel</button></div></section>`}
 async function createHotel(){
   const v=id=>$(id).value.trim(),td=new Date(),bd=`${td.getFullYear()}-${String(td.getMonth()+1).padStart(2,'0')}-${String(td.getDate()).padStart(2,'0')}`;
-  const cfg={name:v('#s_name')||'Mi Hotel',cur:(v('#s_cur')||'MXN').toUpperCase(),iva:+v('#s_iva')||0,ish:+v('#s_ish')||0,dsa:0,incl:true,bdate:bd,types:DEF_TYPES,att:[],audits:[]};
+  const cfg={name:v('#s_name')||'Mi Hotel',cur:(v('#s_cur')||'MXN').toUpperCase(),iva:+v('#s_iva')||0,ish:+v('#s_ish')||0,dsa:0,incl:false,bdate:bd,types:DEF_TYPES,att:[],audits:[]};
   const rooms=[];DEF_TYPES.forEach((t,i)=>{const n=Math.min(60,Math.max(0,parseInt($('#s_t'+i).value)||0));for(let j=1;j<=n;j++){const num=t.code==='PET'?(n>1?'Petit '+j:'Petit'):t.code==='HAB'?String(j):String((i+1)*100+j);rooms.push({num,type:t.code,floor:1,hk:'limpia'})}});rooms.push({num:'Áreas comunes',id:'Areas-comunes',type:'',floor:1,hk:'limpia',area:1},{num:'Cocina',type:'',floor:1,hk:'limpia',area:1});
   await put('cfg','hotel',cfg);for(const x of rooms){const id=x.id||x.num.replace(/[^\w.-]/g,'-');delete x.id;await put('rooms',id,x)}toast('Hotel creado');
 }

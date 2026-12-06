@@ -11,7 +11,7 @@
   const fdate = (s, o) => { try { return new Date(s + 'T00:00:00Z').toLocaleDateString('es-MX', Object.assign({ timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric' }, o || {})); } catch (e) { return s; } };
   const money = (n, cur) => { try { return new Intl.NumberFormat('es-MX', { style: 'currency', currency: cur || 'MXN' }).format(+n || 0); } catch (e) { return '$' + (+n || 0).toFixed(2); } };
   const bal = r => r2((r.folio || []).reduce((s, l) => s + (l.k === 'p' ? -l.amt : l.amt), 0));
-  const splitBase = (P, c) => { P = +P || 0; const iva = +c.iva || 0, ish = +c.ish || 0, d = Math.min(+c.dsa || 0, P); return c.incl === false ? r2(P) : r2((P - d) / (1 + (iva + ish) / 100)); };
+  const splitBase = (P, c) => { P = +P || 0; const iva = +c.iva || 0, ish = +c.ish || 0, d = Math.min(+c.dsa || 0, P); return c.incl !== true ? r2(P) : r2((P - d) / (1 + (iva + ish) / 100)); };
   const meth = l => l.meth || String(l.desc || '').replace(/^Devolución /, '').split(' · ')[0] || 'Otro';
 
   function buildDaily(data, date) {
