@@ -289,7 +289,7 @@ function subscribe(){
   const mc=()=>{S.cfg=H?Object.assign({},H,O&&O.bdate?O:{}):null};
   UNS.push(db.doc('cfg/hotel').onSnapshot(s=>{H=s.exists?Object.assign({},s.data()):null;if(H)lastH=JSON.stringify(cfgSplit(H).h);mc();ok('c')},er));
   UNS.push(db.doc('cfg/ops').onSnapshot(s=>{O=s.exists?Object.assign({},s.data()):null;if(O)lastO=JSON.stringify({bdate:O.bdate||'',audits:O.audits||[]});mc();ok('o')},er));
-  UNS.push(db.collection('rooms').onSnapshot(s=>{const prev=S.ready?new Map(S.rooms.map(x=>[x.id,x.hk])):null;S.rooms=s.docs.map(d=>Object.assign({},d.data(),{id:d.id}));if(prev)S.rooms.forEach(x=>{const p=prev.get(x.id);if(p&&p!==x.hk&&x.hkBy&&x.hkBy!==S.uname&&wants(x.hk))notify(x.id,x.hk==='limpia'&&S.role==='mant'?`Habitación ${x.num} limpia: lista para inspeccionar · ${x.hkBy}`:x.hk==='inspeccionada'?`Habitación ${x.num} inspeccionada: lista para vender · ${x.hkBy}`:`Habitación ${x.num}: ${HK[x.hk]} · ${x.hkBy}`)});ok('r')},er));
+  UNS.push(db.collection('rooms').onSnapshot(s=>{const prev=S.ready?new Map(S.rooms.map(x=>[x.id,x.hk])):null,prevI=new Map(S.rooms.map(x=>[x.id,x.issue&&x.issue.at]));S.rooms=s.docs.map(d=>Object.assign({},d.data(),{id:d.id}));if(prev)S.rooms.forEach(x=>{const pi=prevI.get(x.id);if(x.issue&&x.issue.at!==pi&&x.issue.by!==S.uname&&wants('issue'))notify(x.id,`Falla en habitación ${x.num}: ${x.issue.t} · ${x.issue.by}`);const p=prev.get(x.id);if(p&&p!==x.hk&&x.hkBy&&x.hkBy!==S.uname&&wants(x.hk))notify(x.id,x.hk==='limpia'&&S.role==='mant'?`Habitación ${x.num} limpia: lista para inspeccionar · ${x.hkBy}`:x.hk==='inspeccionada'?`Habitación ${x.num} inspeccionada: lista para vender · ${x.hkBy}`:`Habitación ${x.num}: ${HK[x.hk]} · ${x.hkBy}`)});ok('r')},er));
   UNS.push(db.collection('res').onSnapshot(s=>{const prev=S.ready?new Map(S.res.map(r=>[r.id,r.status])):null;S.res=s.docs.map(d=>Object.assign({folio:[]},d.data(),{id:d.id}));if(prev&&!s.metadata.hasPendingWrites)S.res.forEach(r=>{const p=prev.get(r.id);if(p&&p!==r.status&&(r.status==='in'||r.status==='out')&&wants(r.status)){const n=rnum(r);notify(r.room,r.status==='out'?`Salida: habitación ${n} lista para limpiar`:`Check-in: ${surname(r.guest.name)} en habitación ${n}`)}else if(!p&&wants('new'))notify(null,`Nueva reserva: ${r.guest.name} · ${D.f(r.arr)}`)});ok('v')},er));
   subLog();
 }
@@ -301,10 +301,12 @@ function kpi(d){const n=nightRes(d).filter(r=>r.status!=='out'||d<r.dep),av=avai
   return {n:n.length,av,occ:av?Math.round(n.length/av*100):0,adr:n.length?rev/n.length:0,revpar:av?rev/av:0,rev}}
 
 /* ---------- vistas ---------- */
-const ROLES={recepcion:'Recepción',ama:'Ama de llaves',mant:'Mantenimiento'};
+const ROLES={admin:'Administración',recepcion:'Recepción',ama:'Ama de llaves',mant:'Mantenimiento'};const MAXADM=3;
+const nAdm=()=>ADMINS.length+S.staff.filter(x=>x.role==='admin').length;
+const myRole=()=>S.mode==='fb'?(ADM?'admin':S.role||'recepcion'):'admin';
 const isAma=()=>S.mode==='fb'&&(S.role==='ama'||S.role==='mant');
-const HKBTN={ama:['limpia','sucia'],mant:['inspeccionada','fuera']};
-function wants(k){const r=S.mode==='fb'?(ADM?'admin':S.role||'recepcion'):'admin';const T={ama:['out','sucia','fuera'],mant:['limpia','fuera','out'],recepcion:['in','out','new','limpia','inspeccionada','fuera'],admin:['in','out','new','limpia','inspeccionada','fuera']};return (T[r]||T.recepcion).includes(k)}
+const HKBTN={ama:['limpia','sucia'],mant:['inspeccionada'],recepcion:['limpia','sucia','inspeccionada']};
+function wants(k){const r=S.mode==='fb'?(ADM?'admin':S.role||'recepcion'):'admin';const T={ama:['out','sucia','fuera'],mant:['limpia','fuera','out'],recepcion:['in','out','new','limpia','inspeccionada','fuera','issue'],admin:['in','out','new','limpia','inspeccionada','fuera','issue']};return (T[r]||T.recepcion).includes(k)}
 const route=()=>{if(isAma())return 'ama';const h=location.hash.slice(1);return ROUTES.includes(h)?h:'inicio'};
 function hdr(){
   $('#hname').textContent=S.cfg?S.cfg.name:'Casa Ceci Inn';
@@ -378,9 +380,13 @@ function drawResTable(){
   tb.innerHTML=rows.length?rows.map(r=>`<tr class="click" data-open="${esc(r.id)}"><td>${esc(r.id)}</td><td><b>${esc(r.guest.name)}</b></td><td>${D.f(r.arr)}</td><td>${D.f(r.dep)}</td><td class="r">${D.diff(r.arr,r.dep)}</td><td>${r.room?esc(rnum(r)):'<span class="mu">—</span>'} <span class="mu">${esc(r.type)}</span></td><td>${esc(r.src)}</td><td class="r">${m(r.rate)}</td><td><span class="pill s-${r.status}">${ST[r.status]}</span></td><td class="r">${m(bal(r))}</td></tr>`).join(''):`<tr><td colspan="10" class="empty">No hay reservas con ese filtro.</td></tr>`;
 }
 
-function hkButtons(x){const role=S.mode==='fb'&&!ADM?S.role:'';const ks=HKBTN[role]||Object.keys(HK);
-  let h=ks.map(k=>{const dis=role==='mant'&&k==='inspeccionada'&&x.hk!=='limpia'&&x.hk!=='inspeccionada';return `<button data-hk="${esc(x.id)}|${k}" aria-pressed="${x.hk===k}"${dis?' disabled title="Primero debe estar limpia"':''}>${k==='fuera'?'Fuera serv.':HK[k]}</button>`}).join('');
-  if(role==='mant'&&x.hk==='fuera')h+=`<button data-hk="${esc(x.id)}|sucia" style="grid-column:1/-1">Regresar a servicio (a limpieza)</button>`;return h}
+function hkButtons(x){const role=myRole();
+  if(role!=='admin'&&x.hk==='fuera')return `<p class="mu" style="grid-column:1/-1;margin:4px 0;font-size:13px">Fuera de servicio. Solo administración puede regresarla a servicio.</p>`;
+  const ks=HKBTN[role]||Object.keys(HK);
+  let h=ks.map(k=>{const dis=role==='mant'&&k==='inspeccionada'&&x.hk!=='limpia'&&x.hk!=='inspeccionada';return `<button data-hk="${esc(x.id)}|${k}" aria-pressed="${x.hk===k}"${ks.length===1?' style="grid-column:1/-1"':''}${dis?' disabled title="Primero debe estar limpia"':''}>${k==='fuera'?'Fuera serv.':HK[k]}</button>`}).join('');
+  if(role!=='admin')h+=`<button data-issue="${esc(x.id)}" style="grid-column:1/-1">Reportar falla</button>`;
+  else if(x.issue)h+=`<button data-issueok="${esc(x.id)}" style="grid-column:1/-1">Marcar falla como resuelta</button>`;
+  return h}
 V.ama=()=>{
   const b=B(),c=S.cfg,cnt=k=>S.rooms.filter(x=>x.hk===k).length,att=c.att||[];
   const mine=S.rooms.some(x=>x.att&&x.att===S.uname);const pri={ama:{sucia:0},mant:{limpia:0,fuera:1}}[S.mode==='fb'&&!ADM?S.role:'']||{};const list=S.rooms.slice().sort((a,z)=>((pri[a.hk]??9)-(pri[z.hk]??9))||cmpRoom(a,z)).filter(x=>S.hf==='mias'?x.att===S.uname:(S.hf==='todas'||x.hk===S.hf));
@@ -392,7 +398,8 @@ V.ama=()=>{
     return `<div class="hc ${x.hk}${S.flash&&S.flash[x.id]?' alert-dot':''}"><div class="ch" style="margin:0"><span class="n">${esc(x.num)}</span><span class="mu">${x.area?'Área común':esc(tname(x.type))}</span></div><small class="mu">${esc(occ)}</small>${who?`<small class="who">${who}</small>`:''}
     <div class="hb">${hkButtons(x)}</div>
     ${S.mode==="fb"&&S.role==="mant"&&!ADM?"":`<label>Recamarista<select data-att="${esc(x.id)}">${opt('','Sin asignar',x.att||'')}${att.map(a=>opt(a,a,x.att||'')).join('')}</select></label>`}
-    ${x.hk==='fuera'?`<label style="margin-top:6px">Motivo<input data-oon="${esc(x.id)}" value="${esc(x.oon||'')}" placeholder="p. ej. reparación"></label>`:''}</div>`}).join('')||'<p class="empty">Sin habitaciones en este estado.</p>'}</div></section>`;
+    ${x.issue?`<p style="margin:6px 0 0;font-size:13px;color:var(--bad)"><b>Falla:</b> ${esc(x.issue.t)} <span class="mu">· ${esc(x.issue.by||'')} · ${esc(hhmm(x.issue.at))}</span></p>`:''}
+    ${x.hk==='fuera'?(myRole()==='admin'?`<label style="margin-top:6px">Motivo<input data-oon="${esc(x.id)}" value="${esc(x.oon||'')}" placeholder="p. ej. reparación"></label>`:(x.oon?`<p class="mu" style="margin:6px 0 0;font-size:13px">Motivo: ${esc(x.oon)}</p>`:'')):''}</div>`}).join('')||'<p class="empty">Sin habitaciones en este estado.</p>'}</div></section>`;
 };
 
 function auditData(){const b=B(),inh=S.res.filter(r=>r.status==='in');
@@ -456,7 +463,7 @@ V.config=()=>{const c=S.cfg;
   ${c.types.map((t,i)=>`<tr><td><b>${esc(t.code)}</b></td><td><input data-tn="${i}" value="${esc(t.name)}"></td><td><input type="number" data-tr="${i}" value="${esc(t.rate)}" style="width:120px"></td><td><input type="number" data-tc="${i}" value="${esc(t.cap)}" style="width:80px"></td><td>${S.rooms.filter(x=>x.type===t.code).length}</td><td><button class="btn sm dng" data-deltype="${i}">Quitar</button></td></tr>`).join('')}
   <tr><td><input id="nt_code" placeholder="FAM" maxlength="5" style="width:80px"></td><td><input id="nt_name" placeholder="Familiar"></td><td><input id="nt_rate" type="number" placeholder="2000" style="width:120px"></td><td><input id="nt_cap" type="number" placeholder="4" style="width:80px"></td><td></td><td><button class="btn sm" data-act="addtype">Agregar</button></td></tr>
   </tbody></table></div><div class="mf"><button class="btn pri" data-act="savetypes">Guardar tipos</button></div></section>
-  ${S.mode==='fb'?`<section class="card"><h2 style="margin-bottom:6px">Personal</h2><p class="mu" style="margin-top:0">Cada persona entra con su correo y contraseña. Recepción opera reservas, folios, ama de llaves y auditoría; Ama de llaves marca habitaciones limpias o sucias; Mantenimiento las inspecciona o las pone fuera de servicio; solo administración cambia precios, habitaciones y configuración, y ve la actividad.</p><div class="scroll"><table class="stack"><thead><tr><th>Nombre</th><th>Correo</th><th>Puesto</th><th></th></tr></thead><tbody>${ADMINS.map(a=>`<tr><td><b>Administrador</b></td><td>${esc(a)}</td><td>Administración</td><td></td></tr>`).join('')}${S.staff.map(x=>`<tr><td><b>${esc(x.name)}</b></td><td>${esc(x.id)}</td><td><select data-srole="${esc(x.id)}">${Object.keys(ROLES).map(k=>opt(k,ROLES[k],x.role||'recepcion')).join('')}</select></td><td><button class="btn sm dng" data-delstaff="${esc(x.id)}">Quitar acceso</button></td></tr>`).join('')}</tbody></table></div><div class="g3" style="margin-top:12px">${fld('st_name','Nombre','')}${fld('st_em','Correo','','email')}${fld('st_pw','Contraseña inicial (mín. 6)','','text')}<label>Puesto<select id="st_role">${Object.keys(ROLES).map(k=>opt(k,ROLES[k],'recepcion')).join('')}</select></label></div><div class="mf"><button class="btn pri" data-act="addstaff">Dar de alta</button></div></section>`:`<section class="card"><h2 style="margin-bottom:10px">Acceso de administración</h2><div class="g3">${fld('a_user','Usuario',c.adminUser||'admin')}${fld('a_p1','Nueva contraseña','','password')}${fld('a_p2','Repite la contraseña','','password')}</div><div class="mf"><button class="btn" data-act="savepw">Cambiar contraseña</button><button class="btn" data-act="adm">Cerrar sesión</button></div></section>`}
+  ${S.mode==='fb'?`<section class="card"><h2 style="margin-bottom:6px">Personal</h2><p class="mu" style="margin-top:0">Cada persona entra con su correo y contraseña. <b>Administración</b> (máximo ${MAXADM} personas, ${nAdm()} en uso) es la única que cambia precios, disponibilidad, habitaciones fuera de servicio y configuración, y ve la actividad. <b>Recepción</b> hace reservas, check-in/out, cobros y auditoría. <b>Ama de llaves</b> marca habitaciones limpias o sucias. <b>Mantenimiento</b> las inspecciona. Todos pueden reportar fallas.</p><div class="scroll"><table class="stack"><thead><tr><th>Nombre</th><th>Correo</th><th>Puesto</th><th></th></tr></thead><tbody>${ADMINS.map(a=>`<tr><td><b>Administración principal</b></td><td>${esc(a)}</td><td>Administración</td><td></td></tr>`).join('')}${S.staff.map(x=>`<tr><td><b>${esc(x.name)}</b></td><td>${esc(x.id)}</td><td><select data-srole="${esc(x.id)}">${Object.keys(ROLES).map(k=>opt(k,ROLES[k],x.role||'recepcion')).join('')}</select></td><td><button class="btn sm dng" data-delstaff="${esc(x.id)}">Quitar acceso</button></td></tr>`).join('')}</tbody></table></div><div class="g3" style="margin-top:12px">${fld('st_name','Nombre','')}${fld('st_em','Correo','','email')}${fld('st_pw','Contraseña inicial (mín. 6)','','text')}<label>Puesto<select id="st_role">${Object.keys(ROLES).map(k=>opt(k,ROLES[k],'recepcion')).join('')}</select></label></div><div class="mf"><button class="btn pri" data-act="addstaff">Dar de alta</button></div></section>`:`<section class="card"><h2 style="margin-bottom:10px">Acceso de administración</h2><div class="g3">${fld('a_user','Usuario',c.adminUser||'admin')}${fld('a_p1','Nueva contraseña','','password')}${fld('a_p2','Repite la contraseña','','password')}</div><div class="mf"><button class="btn" data-act="savepw">Cambiar contraseña</button><button class="btn" data-act="adm">Cerrar sesión</button></div></section>`}
   <section class="card"><h2>Zona de riesgo</h2><p class="mu">Borra todas las reservas y folios (por ejemplo, los datos de ejemplo) para empezar a operar. No se puede deshacer.</p><button class="btn dng" data-act="wipe">Borrar todas las reservas</button></section>`;
 };
 
@@ -554,11 +561,12 @@ function folioText(r){const c=S.cfg;let t=`${c.name}\nFolio ${r.id} · ${r.guest
   (r.folio||[]).forEach(l=>{t+=`${l.d}  ${(DEPT[l.dept]||l.dept).padEnd(20)} ${String(l.desc).padEnd(38)} ${l.k==='p'?'abono ':'cargo '}${m(l.amt)}${l.v?' (anulado)':''}\n`});
   return t+`\nCargos ${m(sumK(r,'c'))}\nPagos ${m(sumK(r,'p'))}\nSaldo ${m(bal(r))}\n`}
 
+function askText(title,label,fn){$('#cfc').innerHTML=`<div class="mh"><h2>${esc(title)}</h2><button class="x" data-cf="0" aria-label="Cerrar">×</button></div><div class="mb"><label>${esc(label)}<textarea id="cf_t" rows="3"></textarea></label><div class="mf"><button class="btn" data-cf="0">Volver</button><button class="btn pri" data-cf="1">Enviar</button></div></div>`;$('#cf').hidden=false;setTimeout(()=>$('#cf_t').focus(),30);ask.fn=()=>{const t=($('#cf_t')||{}).value||'';if(t.trim())fn(t.trim());else toast('Escribe qué falla tiene',1)}}
 function ask(title,text,okL,fn){$('#cfc').innerHTML=`<div class="mh"><h2>${esc(title)}</h2><button class="x" data-cf="0" aria-label="Cerrar">×</button></div><div class="mb"><p style="margin-top:0">${esc(text)}</p><div class="mf"><button class="btn" data-cf="0">Volver</button><button class="btn pri" data-cf="1">${esc(okL)}</button></div></div>`;$('#cf').hidden=false;ask.fn=fn}
 
 /* ---------- eventos ---------- */
 document.addEventListener('click',e=>{
-  const t=e.target.closest('[data-go],[data-open],[data-new],[data-act],[data-tab],[data-hk],[data-void],[data-room],[data-rs],[data-co],[data-hf],[data-cf],[data-delroom],[data-deltype],[data-delstaff]');
+  const t=e.target.closest('[data-go],[data-open],[data-new],[data-act],[data-tab],[data-hk],[data-void],[data-room],[data-rs],[data-co],[data-hf],[data-cf],[data-delroom],[data-deltype],[data-delstaff],[data-issue],[data-issueok]');
   if(!t){if(e.target===$('#ov'))closeM();if(e.target===$('#cf'))$('#cf').hidden=true;return}
   const d=t.dataset;
   if(d.cf!==undefined){$('#cf').hidden=true;if(d.cf==='1'&&ask.fn)ask.fn();return}
@@ -571,7 +579,9 @@ document.addEventListener('click',e=>{
   if(d.tab){M.tab=d.tab;drawModal();return}
   if(d.rs){S.rs=d.rs==='0'?null:D.add(S.rs||D.add(B(),-2),+d.rs);render();return}
   if(d.hf){S.hf=d.hf;render();return}
-  if(d.hk){const[id,k]=d.hk.split('|'),x=room(id);if(x&&x.hk!==k){put('rooms',id,Object.assign({},x,{hk:k,hkBy:S.uname||'',hkAt:new Date().toISOString()}));logAct('Ama de llaves',`${x.num} → ${HK[k]}`)}return}
+  if(d.issue){const x=room(d.issue);askText('Reportar falla · '+x.num,'¿Qué falla tiene? (p. ej. no enfría el aire, fuga en el baño)',t=>{put('rooms',x.id,Object.assign({},x,{issue:{t,by:S.uname||'',at:new Date().toISOString()}}));logAct('Falla reportada',`${x.num}: ${t}`);toast('Falla reportada a administración')});return}
+  if(d.issueok){const x=room(d.issueok);const o=Object.assign({},x);delete o.issue;put('rooms',x.id,o);logAct('Falla resuelta',`${x.num}: ${x.issue?x.issue.t:''}`);toast('Falla marcada como resuelta');return}
+  if(d.hk){const[id,k]=d.hk.split('|'),x=room(id),rl=myRole();if(rl!=='admin'&&((HKBTN[rl]||[]).indexOf(k)<0||(x&&x.hk==='fuera'))){toast('Solo administración puede hacer ese cambio',1);return}if(x&&x.hk!==k){put('rooms',id,Object.assign({},x,{hk:k,hkBy:S.uname||'',hkAt:new Date().toISOString()}));logAct('Ama de llaves',`${x.num} → ${HK[k]}`)}return}
   if(d.void){folioPut(f=>{const l=f.find(x=>x.id===d.void);if(!l)return false;l.v=1;f.push(line(l.dept,'Anulación: '+l.desc,-l.amt,B(),l.k,{voidOf:l.id}));toast('Movimiento anulado');logAct('Anulación',`${l.desc} · ${m(l.amt)}`)});return}
   if(d.delroom){const x=room(d.delroom);if(S.res.some(r=>r.room===x.id&&(r.status==='conf'||r.status==='in'))){toast('La habitación tiene reservas activas',1);return}ask('Eliminar habitación '+x.num,'Se quitará del inventario.','Eliminar',()=>del('rooms',x.id));return}
   if(d.deltype){const c=S.cfg,i=+d.deltype,ty=c.types[i];if(S.rooms.some(x=>x.type===ty.code)||S.res.some(r=>r.type===ty.code&&(r.status==='conf'||r.status==='in'))){toast('Ese tipo tiene habitaciones o reservas activas',1);return}if(c.types.length<2)return;put('cfg','hotel',Object.assign({},c,{types:c.types.filter((_,j)=>j!==i)}));return}
@@ -609,7 +619,7 @@ document.addEventListener('click',e=>{
 });
 document.addEventListener('change',e=>{const t=e.target;
   if(t.dataset.rp!==undefined){const x=room(t.dataset.rp),v=parseFloat(t.value);if(x&&ADM){const o=Object.assign({},x);if(v>0)o.rate=r2(v);else delete o.rate;put('rooms',x.id,o);toast(`Precio de ${x.num}: ${m(priceOf(x.id,x.type))}`);logAct('Precio cambiado',`${x.num}: ${m(priceOf(x.id,x.type))}`)}}
-  else if(t.dataset.srole!==undefined){const x=S.staff.find(y=>y.id===t.dataset.srole);if(x&&ADM){db.doc('staff/'+x.id).set({name:x.name,role:t.value,created:x.created||''}).then(()=>{toast(`${x.name}: ${ROLES[t.value]}`);logAct('Puesto cambiado',`${x.name} → ${ROLES[t.value]}`)},wErr)}}
+  else if(t.dataset.srole!==undefined){const x=S.staff.find(y=>y.id===t.dataset.srole);if(t.value==='admin'&&x&&x.role!=='admin'&&nAdm()>=MAXADM){toast(`Ya hay ${MAXADM} personas en Administración. Cambia primero a alguien a otro puesto.`,1);render();return}if(x&&ADM){db.doc('staff/'+x.id).set({name:x.name,role:t.value,created:x.created||''}).then(()=>{toast(`${x.name}: ${ROLES[t.value]}`);logAct('Puesto cambiado',`${x.name} → ${ROLES[t.value]}`)},wErr)}}
   else if(t.dataset.att!==undefined){const x=room(t.dataset.att);if(x)put('rooms',x.id,Object.assign({},x,{att:t.value}))}
   else if(t.dataset.oon!==undefined){const x=room(t.dataset.oon);if(x)put('rooms',x.id,Object.assign({},x,{oon:t.value.trim()}))}
   else if(t.dataset.rt!==undefined){const x=room(t.dataset.rt);if(x)put('rooms',x.id,Object.assign({},x,{type:t.value}))}
@@ -629,7 +639,7 @@ async function addStaff(){const name=$('#st_name').value.trim(),em=$('#st_em').v
   try{const sec=firebase.apps.find(a=>a.name==='sec')||firebase.initializeApp(FB,'sec');let nuevo=true;
     try{await sec.auth().createUserWithEmailAndPassword(em,pw)}catch(e){if(e.code==='auth/email-already-in-use')nuevo=false;else throw e}
     try{await sec.auth().signOut()}catch(e){}
-    const role=$('#st_role').value||'recepcion';await db.doc('staff/'+em).set({name,role,created:new Date().toISOString()});logAct('Personal dado de alta',`${name} · ${em}`);
+    const role=$('#st_role').value||'recepcion';if(role==='admin'&&nAdm()>=MAXADM){toast(`Ya hay ${MAXADM} personas en Administración.`,1);return}await db.doc('staff/'+em).set({name,role,created:new Date().toISOString()});logAct('Personal dado de alta',`${name} · ${em}`);
     toast(nuevo?`${name} puede entrar con ${em} y la contraseña inicial`:`${name} ya tenía cuenta; ahora tiene acceso`);}catch(e){toast('No se pudo dar de alta: '+((e&&e.code)||'error'),1)}}
 document.addEventListener('input',e=>{if(e.target.id==='rq'){S.q=e.target.value;drawResTable()}if(e.target.id==='aq'){S.aq=e.target.value;const p=e.target.selectionStart;render();const n=$('#aq');if(n){n.focus();try{n.setSelectionRange(p,p)}catch(x){}}}});
 $('#gs').addEventListener('keydown',e=>{if(e.key==='Enter'){S.q=e.target.value;S.fs='all';if(route()==='reservas')render();else location.hash='#reservas'}});
@@ -642,7 +652,7 @@ window.addEventListener('hashchange',()=>{render();scrollTo(0,0)});
       Object.assign(S,{role:'',user:u,noAccess:false,cfg:null,rooms:[],res:[],log:[],staff:[],note:''});closeM();
       if(!u){ADM=false;S.ready=true;render();return}
       S.ready=false;render();const em=(u.email||'').toLowerCase();ADM=ADMINS.includes(em);S.uname=em;
-      if(!ADM){try{const sd=await fs.doc('staff/'+em).get();if(!sd.exists){S.noAccess=true;S.ready=true;render();return}S.uname=(sd.data().name||em);S.role=sd.data().role||'recepcion'}catch(e){S.noAccess=true;S.ready=true;render();return}}
+      if(!ADM){try{const sd=await fs.doc('staff/'+em).get();if(!sd.exists){S.noAccess=true;S.ready=true;render();return}S.uname=(sd.data().name||em);S.role=sd.data().role||'recepcion';if(S.role==='admin')ADM=true}catch(e){S.noAccess=true;S.ready=true;render();return}}
       db=fs;subscribe();let k='pms-li-'+u.uid;try{if(!sessionStorage.getItem(k)){logAct('Inicio de sesión',em);sessionStorage.setItem(k,'1')}}catch(e){}});
     render();return}
   render();
