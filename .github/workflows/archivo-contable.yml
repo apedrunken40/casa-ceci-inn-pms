@@ -1,0 +1,32 @@
+name: Archivo contable diario
+
+on:
+  schedule:
+    # 06:00 UTC = 11:00 p. m. en San José del Cabo (UTC-7, sin horario de verano)
+    - cron: '0 6 * * *'
+  workflow_dispatch:
+    inputs:
+      fecha:
+        description: 'Fecha a enviar (AAAA-MM-DD). Vacío = hoy'
+        required: false
+
+jobs:
+  enviar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Instalar dependencias
+        working-directory: scripts
+        run: npm install --no-audit --no-fund
+      - name: Generar y enviar
+        run: node scripts/archivo-contable.js
+        env:
+          FIREBASE_SA: ${{ secrets.FIREBASE_SA }}
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_PASS: ${{ secrets.SMTP_PASS }}
+          REPORT_TO: ${{ secrets.REPORT_TO }}
+          REPORT_DATE: ${{ github.event.inputs.fecha }}

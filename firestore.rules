@@ -6,7 +6,7 @@ service cloud.firestore {
     function isAdmin() { return signedIn() && email() in ['guadalupecardo@gmail.com']; }
     function staffDoc() { return /databases/$(database)/documents/staff/$(email()); }
     function isStaff() { return signedIn() && (isAdmin() || exists(staffDoc())); }
-    function isFront() { return isAdmin() || (isStaff() && get(staffDoc()).data.get('role', 'recepcion') != 'ama'); }
+    function isFront() { return isAdmin() || (isStaff() && !(get(staffDoc()).data.get('role', 'recepcion') in ['ama', 'mant'])); }
 
     match /cfg/hotel { allow read: if isStaff(); allow write: if isAdmin(); }
     match /cfg/ops   { allow read: if isStaff(); allow write: if isFront(); }
