@@ -4,13 +4,14 @@
   if (typeof module === 'object' && module.exports) module.exports = factory();
   else root.ArchivoContable = factory();
 })(typeof self !== 'undefined' ? self : this, function () {
-  const DEPT = { HAB: 'Hospedaje', IVA: 'IVA', ISH: 'ISH', AYB: 'Alimentos y bebidas', COC: 'Cocina', MIN: 'Minibar', LAV: 'Lavandería', SPA: 'Spa', EST: 'Estacionamiento', TEL: 'Teléfono', OTR: 'Otros', PAG: 'Pago' };
-  const ORDER = ['HAB', 'IVA', 'ISH', 'AYB', 'COC', 'MIN', 'LAV', 'SPA', 'EST', 'TEL', 'OTR'];
+  const DEPT = { HAB: 'Hospedaje', IVA: 'IVA', ISH: 'ISH', DSA: 'Saneamiento ambiental', AYB: 'Alimentos y bebidas', COC: 'Cocina', MIN: 'Minibar', LAV: 'Lavandería', SPA: 'Spa', EST: 'Estacionamiento', TEL: 'Teléfono', OTR: 'Otros', PAG: 'Pago' };
+  const ORDER = ['HAB', 'IVA', 'ISH', 'DSA', 'AYB', 'COC', 'MIN', 'LAV', 'SPA', 'EST', 'TEL', 'OTR'];
   const r2 = n => Math.round((+n || 0) * 100) / 100;
   const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const fdate = (s, o) => { try { return new Date(s + 'T00:00:00Z').toLocaleDateString('es-MX', Object.assign({ timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric' }, o || {})); } catch (e) { return s; } };
   const money = (n, cur) => { try { return new Intl.NumberFormat('es-MX', { style: 'currency', currency: cur || 'MXN' }).format(+n || 0); } catch (e) { return '$' + (+n || 0).toFixed(2); } };
   const bal = r => r2((r.folio || []).reduce((s, l) => s + (l.k === 'p' ? -l.amt : l.amt), 0));
+  const splitBase = (P, c) => { P = +P || 0; const iva = +c.iva || 0, ish = +c.ish || 0, d = Math.min(+c.dsa || 0, P); return c.incl === false ? r2(P) : r2((P - d) / (1 + (iva + ish) / 100)); };
   const meth = l => l.meth || String(l.desc || '').replace(/^Devolución /, '').split(' · ')[0] || 'Otro';
 
   function buildDaily(data, date) {
@@ -32,7 +33,7 @@
     const night = res.filter(r => (r.status === 'in' || r.status === 'out') && r.arr <= date && date < r.dep);
     const audited = (cfg.audits || []).some(a => a.d === date);
     const pending = res.filter(r => r.status === 'in' && r.arr <= date && date < r.dep && !(r.folio || []).some(l => l.auto && l.d === date));
-    const projected = r2(pending.reduce((s, r) => s + (+r.rate || 0), 0));
+    const projected = r2(pending.reduce((s, r) => s + splitBase(r.rate, cfg), 0));
     const roomRev = r2((byDept.HAB || 0) + projected);
     const occ = avail ? Math.round(night.length / avail * 1000) / 10 : 0;
     const adr = night.length ? r2(roomRev / night.length) : 0;
