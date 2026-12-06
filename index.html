@@ -58,6 +58,9 @@ nav a{flex:none;color:#fff;opacity:.78;text-decoration:none;padding:10px 14px;bo
 nav a:hover{opacity:1}
 nav a[aria-current=page]{background:var(--bg);color:var(--ink);opacity:1}
 body.out nav,body.out .tools{display:none}
+body.ama nav a:not([data-go=ama]),body.ama #gs,body.ama .tools .acc{display:none}
+.hc .who{display:block;font-size:12px;color:var(--mu);margin-top:2px}
+.alert-dot{animation:pulse 1.2s ease-in-out 3}@keyframes pulse{50%{box-shadow:0 0 0 6px var(--accS)}}
 .tools .acc{background:#fff!important;color:#1f6fa8!important;border-color:#fff!important}
 main{padding:20px max(3vw,14px) 60px;max-width:1500px;margin:0 auto}
 .btn,button.b{border:1px solid var(--ln);background:var(--pn);border-radius:10px;padding:9px 14px;min-height:40px;cursor:pointer;font-weight:600;font-size:14px}
@@ -222,13 +225,14 @@ const PAY=['Efectivo','Tarjeta de crédito','Tarjeta de débito','Transferencia'
 const ROUTES=['inicio','rack','reservas','ama','auditoria','reportes','actividad','config'];
 const DEF_TYPES=[{code:'HAB',name:'Habitación',rate:1200,cap:2},{code:'PET',name:'Suite Petit',rate:1800,cap:3}];
 const LKEY='pms-hotel-v1';
-let S={log:[],staff:[],user:null,uname:'',cfg:null,rooms:[],res:[],ready:false,mode:'',note:'',q:'',fs:'act',hf:'todas',rs:null};
+let S={role:'',log:[],staff:[],user:null,uname:'',cfg:null,rooms:[],res:[],ready:false,mode:'',note:'',q:'',fs:'act',hf:'todas',rs:null};
 let db=null;const Q={};let UNS=[],lastH='',lastO='',logSub=null;const FB=window.FIREBASE_CONFIG,ADMINS=(window.ADMIN_EMAILS||[]).map(x=>String(x).toLowerCase());let M={id:null,tab:'datos',pre:{}};
 
 const m=n=>{try{return new Intl.NumberFormat('es-MX',{style:'currency',currency:(S.cfg&&S.cfg.cur)||'MXN'}).format(+n||0)}catch(e){return '$'+(+n||0).toFixed(2)}};
 const B=()=>S.cfg.bdate;
 const room=id=>S.rooms.find(x=>x.id===id);
 const inv=()=>S.rooms.filter(x=>!x.area);
+const hhmm=x=>{try{return new Date(x).toLocaleTimeString('es-MX',{hour:'2-digit',minute:'2-digit'})}catch(e){return ''}};
 const tname=code=>{const t=(S.cfg.types||[]).find(t=>t.code===code);return t?t.name:code};
 const priceOf=(rid,ty)=>{const x=room(rid);if(x&&+x.rate>0)return +x.rate;const t=S.cfg.types.find(t=>t.code===ty);return t?+t.rate:0};
 let ADM=false;try{ADM=sessionStorage.getItem('pms-admin')==='1'}catch(e){}
@@ -246,6 +250,10 @@ const opt=(v,l,sel)=>`<option value="${esc(v)}"${String(v)===String(sel)?' selec
 const fld=(id,l,v,t)=>`<label>${l}<input id="${id}" type="${t||'text'}" value="${esc(v)}"></label>`;
 const line=(dept,desc,amt,d,k,extra)=>Object.assign({id:uid(),d,dept,desc,amt:r2(amt),k:k||'c'},extra||{});
 
+function beep(){try{const A=window.AudioContext||window.webkitAudioContext;if(!A)return;beep.c=beep.c||new A();const c=beep.c,o=c.createOscillator(),g=c.createGain();o.frequency.value=880;g.gain.setValueAtTime(.0001,c.currentTime);g.gain.exponentialRampToValueAtTime(.25,c.currentTime+.02);g.gain.exponentialRampToValueAtTime(.0001,c.currentTime+.45);o.connect(g).connect(c.destination);o.start();o.stop(c.currentTime+.5)}catch(e){}}
+function notify(id,t){toast(t);beep();try{navigator.vibrate&&navigator.vibrate(150)}catch(e){}if(id){S.flash=S.flash||{};S.flash[id]=1;setTimeout(()=>{delete S.flash[id];if(route()==='ama')render()},4000)}}
+let wl=null;async function keepAwake(){if(S.mode!=='fb'||wl||document.visibilityState!=='visible')return;try{wl=await navigator.wakeLock.request('screen');wl.addEventListener('release',()=>{wl=null})}catch(e){}}
+document.addEventListener('click',()=>{keepAwake();if(beep.c&&beep.c.state==='suspended')beep.c.resume()},true);document.addEventListener('visibilitychange',keepAwake);
 let tt;function toast(t,err){const e=$('#toast');e.textContent=t;e.className=err?'err':'';e.hidden=false;clearTimeout(tt);tt=setTimeout(()=>e.hidden=true,err?5200:3200)}
 
 /* ---------- datos ---------- */
@@ -280,8 +288,8 @@ function subscribe(){
   const mc=()=>{S.cfg=H?Object.assign({},H,O&&O.bdate?O:{}):null};
   UNS.push(db.doc('cfg/hotel').onSnapshot(s=>{H=s.exists?Object.assign({},s.data()):null;if(H)lastH=JSON.stringify(cfgSplit(H).h);mc();ok('c')},er));
   UNS.push(db.doc('cfg/ops').onSnapshot(s=>{O=s.exists?Object.assign({},s.data()):null;if(O)lastO=JSON.stringify({bdate:O.bdate||'',audits:O.audits||[]});mc();ok('o')},er));
-  UNS.push(db.collection('rooms').onSnapshot(s=>{S.rooms=s.docs.map(d=>Object.assign({},d.data(),{id:d.id}));ok('r')},er));
-  UNS.push(db.collection('res').onSnapshot(s=>{S.res=s.docs.map(d=>Object.assign({folio:[]},d.data(),{id:d.id}));ok('v')},er));
+  UNS.push(db.collection('rooms').onSnapshot(s=>{const prev=S.ready?new Map(S.rooms.map(x=>[x.id,x.hk])):null;S.rooms=s.docs.map(d=>Object.assign({},d.data(),{id:d.id}));if(prev)S.rooms.forEach(x=>{const p=prev.get(x.id);if(p&&p!==x.hk&&x.hkBy&&x.hkBy!==S.uname)notify(x.id,`Habitación ${x.num}: ${HK[x.hk]} · ${x.hkBy}`)});ok('r')},er));
+  UNS.push(db.collection('res').onSnapshot(s=>{const prev=S.ready?new Map(S.res.map(r=>[r.id,r.status])):null;S.res=s.docs.map(d=>Object.assign({folio:[]},d.data(),{id:d.id}));if(prev&&!s.metadata.hasPendingWrites)S.res.forEach(r=>{const p=prev.get(r.id);if(p&&p!==r.status&&(r.status==='in'||r.status==='out')){const n=rnum(r);notify(r.room,r.status==='out'?`Salida: habitación ${n} lista para limpiar`:`Check-in: ${surname(r.guest.name)} en habitación ${n}`)}else if(!p&&!isAma())notify(null,`Nueva reserva: ${r.guest.name} · ${D.f(r.arr)}`)});ok('v')},er));
   subLog();
 }
 
@@ -292,11 +300,13 @@ function kpi(d){const n=nightRes(d).filter(r=>r.status!=='out'||d<r.dep),av=avai
   return {n:n.length,av,occ:av?Math.round(n.length/av*100):0,adr:n.length?rev/n.length:0,revpar:av?rev/av:0,rev}}
 
 /* ---------- vistas ---------- */
-const route=()=>{const h=location.hash.slice(1);return ROUTES.includes(h)?h:'inicio'};
+const ROLES={recepcion:'Recepción',ama:'Ama de llaves'};
+const isAma=()=>S.mode==='fb'&&S.role==='ama';
+const route=()=>{if(isAma())return 'ama';const h=location.hash.slice(1);return ROUTES.includes(h)?h:'inicio'};
 function hdr(){
   $('#hname').textContent=S.cfg?S.cfg.name:'Casa Ceci Inn';
   {const t=S.cfg?D.f(S.cfg.bdate,{weekday:'long',year:'numeric'}).replace(/ de /g,' '):'—';$('#bd').textContent=t.charAt(0).toUpperCase()+t.slice(1)}
-  $('#admb').textContent=S.mode==='fb'?'Salir':(ADM?'Salir de admin':'Admin');$('#admb').hidden=S.mode==='fb'&&!S.user;$('#navact').hidden=!ADM;document.body.classList.toggle('out',S.mode==='fb'&&(!S.user||S.noAccess));const r=route();document.querySelectorAll('nav [data-go]').forEach(a=>a.setAttribute('aria-current',a.dataset.go===r?'page':'false'));
+  $('#admb').textContent=S.mode==='fb'?'Salir':(ADM?'Salir de admin':'Admin');$('#admb').hidden=S.mode==='fb'&&!S.user;$('#navact').hidden=!ADM;document.body.classList.toggle('ama',isAma());document.body.classList.toggle('out',S.mode==='fb'&&(!S.user||S.noAccess));const r=route();document.querySelectorAll('nav [data-go]').forEach(a=>a.setAttribute('aria-current',a.dataset.go===r?'page':'false'));
 }
 function render(){
   hdr();const main=$('#main');
@@ -367,12 +377,13 @@ function drawResTable(){
 
 V.ama=()=>{
   const b=B(),c=S.cfg,cnt=k=>S.rooms.filter(x=>x.hk===k).length,att=c.att||[];
-  const list=S.rooms.slice().sort(cmpRoom).filter(x=>S.hf==='todas'||x.hk===S.hf);
-  return `<section class="kpis">${Object.keys(HK).map(k=>`<button class="kpi" style="text-align:left;cursor:pointer;${S.hf===k?'outline:2px solid var(--ink)':''}" data-hf="${k}"><span class="h-${k}">● ${HK[k]}</span><b>${cnt(k)}</b><small>espacios</small></button>`).join('')}</section>
-  <section class="card"><div class="ch"><h2>Ama de llaves</h2><div class="flt"><button class="btn sm" data-hf="todas">Ver todas (${S.rooms.length})</button></div></div>
+  const mine=S.rooms.some(x=>x.att&&x.att===S.uname);const list=S.rooms.slice().sort(cmpRoom).filter(x=>S.hf==='mias'?x.att===S.uname:(S.hf==='todas'||x.hk===S.hf));
+  return `<section class="kpis">${Object.keys(HK).map(k=>`<button class="kpi" style="text-align:left;cursor:pointer;${S.hf===k?'outline:2px solid var(--ink)':''}" data-hf="${k}"><span><i class="h-${k}" style="font-style:normal">●</i> ${HK[k]}</span><b>${cnt(k)}</b><small>espacios</small></button>`).join('')}</section>
+  <section class="card"><div class="ch"><h2>Ama de llaves</h2><div class="flt">${mine?`<button class="btn sm" data-hf="mias">Mis habitaciones</button>`:''}<button class="btn sm" data-hf="todas">Ver todas (${S.rooms.length})</button></div></div>
   <div class="hk">${list.map(x=>{const ih=S.res.find(r=>r.room===x.id&&r.status==='in'),ar=S.res.find(r=>r.room===x.id&&r.status==='conf'&&r.arr<=b&&b<r.dep);
     const occ=x.area?'Área común · no se renta':ih?(ih.dep<=b?'Ocupada · sale hoy':'Ocupada · sale '+D.f(ih.dep)):ar?'Vacía · llega '+surname(ar.guest.name):'Vacía';
-    return `<div class="hc ${x.hk}"><div class="ch" style="margin:0"><span class="n">${esc(x.num)}</span><span class="mu">${x.area?'Área común':esc(tname(x.type))}</span></div><small class="mu">${esc(occ)}</small>
+    const who=x.hkAt?`${HK[x.hk]} · ${x.hkBy?esc(x.hkBy)+' · ':''}${esc(hhmm(x.hkAt))}`:'';
+    return `<div class="hc ${x.hk}${S.flash&&S.flash[x.id]?' alert-dot':''}"><div class="ch" style="margin:0"><span class="n">${esc(x.num)}</span><span class="mu">${x.area?'Área común':esc(tname(x.type))}</span></div><small class="mu">${esc(occ)}</small>${who?`<small class="who">${who}</small>`:''}
     <div class="hb">${Object.keys(HK).map(k=>`<button data-hk="${esc(x.id)}|${k}" aria-pressed="${x.hk===k}">${k==='fuera'?'Fuera serv.':HK[k]}</button>`).join('')}</div>
     <label>Recamarista<select data-att="${esc(x.id)}">${opt('','Sin asignar',x.att||'')}${att.map(a=>opt(a,a,x.att||'')).join('')}</select></label>
     ${x.hk==='fuera'?`<label style="margin-top:6px">Motivo<input data-oon="${esc(x.id)}" value="${esc(x.oon||'')}" placeholder="p. ej. reparación"></label>`:''}</div>`}).join('')||'<p class="empty">Sin habitaciones en este estado.</p>'}</div></section>`;
@@ -436,7 +447,7 @@ V.config=()=>{const c=S.cfg;
   ${c.types.map((t,i)=>`<tr><td><b>${esc(t.code)}</b></td><td><input data-tn="${i}" value="${esc(t.name)}"></td><td><input type="number" data-tr="${i}" value="${esc(t.rate)}" style="width:120px"></td><td><input type="number" data-tc="${i}" value="${esc(t.cap)}" style="width:80px"></td><td>${S.rooms.filter(x=>x.type===t.code).length}</td><td><button class="btn sm dng" data-deltype="${i}">Quitar</button></td></tr>`).join('')}
   <tr><td><input id="nt_code" placeholder="FAM" maxlength="5" style="width:80px"></td><td><input id="nt_name" placeholder="Familiar"></td><td><input id="nt_rate" type="number" placeholder="2000" style="width:120px"></td><td><input id="nt_cap" type="number" placeholder="4" style="width:80px"></td><td></td><td><button class="btn sm" data-act="addtype">Agregar</button></td></tr>
   </tbody></table></div><div class="mf"><button class="btn pri" data-act="savetypes">Guardar tipos</button></div></section>
-  ${S.mode==='fb'?`<section class="card"><h2 style="margin-bottom:6px">Personal</h2><p class="mu" style="margin-top:0">Cada persona entra con su correo y contraseña. Recepción opera reservas, folios, ama de llaves y auditoría; solo administración cambia precios, habitaciones y configuración, y ve la actividad.</p><div class="scroll"><table class="stack"><thead><tr><th>Nombre</th><th>Correo</th><th></th></tr></thead><tbody>${ADMINS.map(a=>`<tr><td><b>Administrador</b></td><td>${esc(a)}</td><td></td></tr>`).join('')}${S.staff.map(x=>`<tr><td><b>${esc(x.name)}</b></td><td>${esc(x.id)}</td><td><button class="btn sm dng" data-delstaff="${esc(x.id)}">Quitar acceso</button></td></tr>`).join('')}</tbody></table></div><div class="g3" style="margin-top:12px">${fld('st_name','Nombre','')}${fld('st_em','Correo','','email')}${fld('st_pw','Contraseña inicial (mín. 6)','','text')}</div><div class="mf"><button class="btn pri" data-act="addstaff">Dar de alta</button></div></section>`:`<section class="card"><h2 style="margin-bottom:10px">Acceso de administración</h2><div class="g3">${fld('a_user','Usuario',c.adminUser||'admin')}${fld('a_p1','Nueva contraseña','','password')}${fld('a_p2','Repite la contraseña','','password')}</div><div class="mf"><button class="btn" data-act="savepw">Cambiar contraseña</button><button class="btn" data-act="adm">Cerrar sesión</button></div></section>`}
+  ${S.mode==='fb'?`<section class="card"><h2 style="margin-bottom:6px">Personal</h2><p class="mu" style="margin-top:0">Cada persona entra con su correo y contraseña. Recepción opera reservas, folios, ama de llaves y auditoría; Ama de llaves solo ve y actualiza el estado de las habitaciones; solo administración cambia precios, habitaciones y configuración, y ve la actividad.</p><div class="scroll"><table class="stack"><thead><tr><th>Nombre</th><th>Correo</th><th>Puesto</th><th></th></tr></thead><tbody>${ADMINS.map(a=>`<tr><td><b>Administrador</b></td><td>${esc(a)}</td><td>Administración</td><td></td></tr>`).join('')}${S.staff.map(x=>`<tr><td><b>${esc(x.name)}</b></td><td>${esc(x.id)}</td><td><select data-srole="${esc(x.id)}">${Object.keys(ROLES).map(k=>opt(k,ROLES[k],x.role||'recepcion')).join('')}</select></td><td><button class="btn sm dng" data-delstaff="${esc(x.id)}">Quitar acceso</button></td></tr>`).join('')}</tbody></table></div><div class="g3" style="margin-top:12px">${fld('st_name','Nombre','')}${fld('st_em','Correo','','email')}${fld('st_pw','Contraseña inicial (mín. 6)','','text')}<label>Puesto<select id="st_role">${Object.keys(ROLES).map(k=>opt(k,ROLES[k],'recepcion')).join('')}</select></label></div><div class="mf"><button class="btn pri" data-act="addstaff">Dar de alta</button></div></section>`:`<section class="card"><h2 style="margin-bottom:10px">Acceso de administración</h2><div class="g3">${fld('a_user','Usuario',c.adminUser||'admin')}${fld('a_p1','Nueva contraseña','','password')}${fld('a_p2','Repite la contraseña','','password')}</div><div class="mf"><button class="btn" data-act="savepw">Cambiar contraseña</button><button class="btn" data-act="adm">Cerrar sesión</button></div></section>`}
   <section class="card"><h2>Zona de riesgo</h2><p class="mu">Borra todas las reservas y folios (por ejemplo, los datos de ejemplo) para empezar a operar. No se puede deshacer.</p><button class="btn dng" data-act="wipe">Borrar todas las reservas</button></section>`;
 };
 
@@ -517,7 +528,7 @@ function doCheckout(id){
   const r=S.res.find(x=>x.id===id);if(!r||r.status!=='in')return;const bl=bal(r);
   if(Math.abs(bl)>0.005){openRes(id,'folio');toast(bl>0?`Saldo pendiente de ${m(bl)}: registra el pago antes de la salida`:`Saldo a favor de ${m(-bl)}: registra la devolución antes de la salida`,1);return}
   const b=B();put('res',id,Object.assign({},r,{status:'out',dep:r.dep>b?b:r.dep,cout:new Date().toISOString()}));
-  const x=room(r.room);if(x)put('rooms',x.id,Object.assign({},x,{hk:'sucia'}));
+  const x=room(r.room);if(x)put('rooms',x.id,Object.assign({},x,{hk:'sucia',hkBy:S.uname||'',hkAt:new Date().toISOString()}));
   toast(`Check-out de ${r.guest.name}. Habitación ${x?x.num:''} enviada a limpieza`);logAct('Check-out',`${r.guest.name} · hab. ${x?x.num:''} · total ${m(sumK(r,'c'))}`);if(!$('#ov').hidden)drawModal();
 }
 function folioV(r){
@@ -551,7 +562,7 @@ document.addEventListener('click',e=>{
   if(d.tab){M.tab=d.tab;drawModal();return}
   if(d.rs){S.rs=d.rs==='0'?null:D.add(S.rs||D.add(B(),-2),+d.rs);render();return}
   if(d.hf){S.hf=d.hf;render();return}
-  if(d.hk){const[id,k]=d.hk.split('|'),x=room(id);if(x&&x.hk!==k){put('rooms',id,Object.assign({},x,{hk:k}));logAct('Ama de llaves',`${x.num} → ${HK[k]}`)}return}
+  if(d.hk){const[id,k]=d.hk.split('|'),x=room(id);if(x&&x.hk!==k){put('rooms',id,Object.assign({},x,{hk:k,hkBy:S.uname||'',hkAt:new Date().toISOString()}));logAct('Ama de llaves',`${x.num} → ${HK[k]}`)}return}
   if(d.void){folioPut(f=>{const l=f.find(x=>x.id===d.void);if(!l)return false;l.v=1;f.push(line(l.dept,'Anulación: '+l.desc,-l.amt,B(),l.k,{voidOf:l.id}));toast('Movimiento anulado');logAct('Anulación',`${l.desc} · ${m(l.amt)}`)});return}
   if(d.delroom){const x=room(d.delroom);if(S.res.some(r=>r.room===x.id&&(r.status==='conf'||r.status==='in'))){toast('La habitación tiene reservas activas',1);return}ask('Eliminar habitación '+x.num,'Se quitará del inventario.','Eliminar',()=>del('rooms',x.id));return}
   if(d.deltype){const c=S.cfg,i=+d.deltype,ty=c.types[i];if(S.rooms.some(x=>x.type===ty.code)||S.res.some(r=>r.type===ty.code&&(r.status==='conf'||r.status==='in'))){toast('Ese tipo tiene habitaciones o reservas activas',1);return}if(c.types.length<2)return;put('cfg','hotel',Object.assign({},c,{types:c.types.filter((_,j)=>j!==i)}));return}
@@ -588,6 +599,7 @@ document.addEventListener('click',e=>{
 });
 document.addEventListener('change',e=>{const t=e.target;
   if(t.dataset.rp!==undefined){const x=room(t.dataset.rp),v=parseFloat(t.value);if(x&&ADM){const o=Object.assign({},x);if(v>0)o.rate=r2(v);else delete o.rate;put('rooms',x.id,o);toast(`Precio de ${x.num}: ${m(priceOf(x.id,x.type))}`);logAct('Precio cambiado',`${x.num}: ${m(priceOf(x.id,x.type))}`)}}
+  else if(t.dataset.srole!==undefined){const x=S.staff.find(y=>y.id===t.dataset.srole);if(x&&ADM){db.doc('staff/'+x.id).set({name:x.name,role:t.value,created:x.created||''}).then(()=>{toast(`${x.name}: ${ROLES[t.value]}`);logAct('Puesto cambiado',`${x.name} → ${ROLES[t.value]}`)},wErr)}}
   else if(t.dataset.att!==undefined){const x=room(t.dataset.att);if(x)put('rooms',x.id,Object.assign({},x,{att:t.value}))}
   else if(t.dataset.oon!==undefined){const x=room(t.dataset.oon);if(x)put('rooms',x.id,Object.assign({},x,{oon:t.value.trim()}))}
   else if(t.dataset.rt!==undefined){const x=room(t.dataset.rt);if(x)put('rooms',x.id,Object.assign({},x,{type:t.value}))}
@@ -604,7 +616,7 @@ async function addStaff(){const name=$('#st_name').value.trim(),em=$('#st_em').v
   try{const sec=firebase.apps.find(a=>a.name==='sec')||firebase.initializeApp(FB,'sec');let nuevo=true;
     try{await sec.auth().createUserWithEmailAndPassword(em,pw)}catch(e){if(e.code==='auth/email-already-in-use')nuevo=false;else throw e}
     try{await sec.auth().signOut()}catch(e){}
-    await db.doc('staff/'+em).set({name,created:new Date().toISOString()});logAct('Personal dado de alta',`${name} · ${em}`);
+    const role=$('#st_role').value||'recepcion';await db.doc('staff/'+em).set({name,role,created:new Date().toISOString()});logAct('Personal dado de alta',`${name} · ${em}`);
     toast(nuevo?`${name} puede entrar con ${em} y la contraseña inicial`:`${name} ya tenía cuenta; ahora tiene acceso`);}catch(e){toast('No se pudo dar de alta: '+((e&&e.code)||'error'),1)}}
 document.addEventListener('input',e=>{if(e.target.id==='rq'){S.q=e.target.value;drawResTable()}if(e.target.id==='aq'){S.aq=e.target.value;const p=e.target.selectionStart;render();const n=$('#aq');if(n){n.focus();try{n.setSelectionRange(p,p)}catch(x){}}}});
 $('#gs').addEventListener('keydown',e=>{if(e.key==='Enter'){S.q=e.target.value;S.fs='all';if(route()==='reservas')render();else location.hash='#reservas'}});
@@ -614,10 +626,10 @@ window.addEventListener('hashchange',()=>{render();scrollTo(0,0)});
 (async()=>{
   if(FB&&FB.apiKey&&window.firebase){S.mode='fb';ADM=false;firebase.initializeApp(FB);const fs=firebase.firestore();try{fs.enablePersistence({synchronizeTabs:true}).catch(()=>{})}catch(e){}
     firebase.auth().onAuthStateChanged(async u=>{UNS.forEach(f=>{try{f()}catch(e){}});UNS=[];logSub=null;db=null;lastH=lastO='';
-      Object.assign(S,{user:u,noAccess:false,cfg:null,rooms:[],res:[],log:[],staff:[],note:''});closeM();
+      Object.assign(S,{role:'',user:u,noAccess:false,cfg:null,rooms:[],res:[],log:[],staff:[],note:''});closeM();
       if(!u){ADM=false;S.ready=true;render();return}
       S.ready=false;render();const em=(u.email||'').toLowerCase();ADM=ADMINS.includes(em);S.uname=em;
-      if(!ADM){try{const sd=await fs.doc('staff/'+em).get();if(!sd.exists){S.noAccess=true;S.ready=true;render();return}S.uname=(sd.data().name||em)}catch(e){S.noAccess=true;S.ready=true;render();return}}
+      if(!ADM){try{const sd=await fs.doc('staff/'+em).get();if(!sd.exists){S.noAccess=true;S.ready=true;render();return}S.uname=(sd.data().name||em);S.role=sd.data().role||'recepcion'}catch(e){S.noAccess=true;S.ready=true;render();return}}
       db=fs;subscribe();let k='pms-li-'+u.uid;try{if(!sessionStorage.getItem(k)){logAct('Inicio de sesión',em);sessionStorage.setItem(k,'1')}}catch(e){}});
     render();return}
   render();
