@@ -1,4 +1,4 @@
-name: Archivo contable diario
+name: Cierre diario (auditoría + archivo contable)
 
 on:
   schedule:

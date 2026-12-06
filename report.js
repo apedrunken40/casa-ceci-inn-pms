@@ -44,6 +44,7 @@
     const noshows = res.filter(r => r.status === 'ns' && r.arr === date);
     const cancels = res.filter(r => r.status === 'cxl' && r.cxlD === date);
     const created = res.filter(r => r.createdD === date);
+    const pendDep = res.filter(r => r.status === 'in' && r.dep <= date);
     const inh = res.filter(r => r.status === 'in').sort((a, b) => String(num(a.room)).localeCompare(String(num(b.room)), 'es', { numeric: true }));
     const receivable = r2(res.filter(r => r.status === 'in' || r.status === 'out').reduce((s, r) => s + Math.max(0, bal(r)), 0));
     const deptRows = Object.keys(byDept).sort((a, b) => (ORDER.indexOf(a) + 99) % 99 - (ORDER.indexOf(b) + 99) % 99);
@@ -97,6 +98,7 @@
     const html = `<div style="font-family:Arial,Helvetica,sans-serif;color:#0f1d33;max-width:760px">
 <div style="background:#3a97d4;color:#fff;padding:16px 18px;border-radius:10px 10px 0 0"><div style="font-size:20px;font-weight:700">${esc(summary.name)} · Archivo contable</div><div style="opacity:.9">${esc(fdate(date, { weekday: 'long', month: 'long' }))}</div></div>
 <div style="border:1px solid #dbe4ef;border-top:0;padding:14px 18px;border-radius:0 0 10px 10px">
+${pendDep.length ? `<p style="background:#ffe3e3;padding:8px 10px;border-radius:6px;font-size:13px"><b>Salidas sin check-out:</b> ${pendDep.map(r => esc(num(r.room) + ' · ' + ((r.guest || {}).name || ''))).join(', ')}. Recepción debe hacer el check-out o extender la estancia; estas habitaciones no se cargaron esta noche.</p>` : ''}
 ${audited ? '' : '<p style="background:#fff4e5;padding:8px 10px;border-radius:6px;font-size:13px">La auditoría nocturna de este día aún no se ha ejecutado: el hospedaje de esta noche se muestra estimado con las tarifas de los huéspedes en casa.</p>'}
 <table style="border-collapse:separate;border-spacing:6px;width:100%"><tr>${kpi('Ocupación', occ + '%')}${kpi('Ocupadas', night.length + ' de ' + avail)}${kpi('ADR', m(adr))}${kpi('RevPAR', m(revpar))}</tr><tr>${kpi('Total cargos', m(tc))}${kpi('Total cobrado', m(tp))}${kpi('Por cobrar', m(receivable))}${kpi('En casa', inh.length)}</tr></table>
 ${h2('Cargos por concepto')}${table(['Concepto', 'Importe'], deptRows.map(k => [esc(DEPT[k] || k), m(byDept[k])]).concat([['<b>Total cargos</b>', '<b>' + m(tc) + '</b>']]).concat(projected ? [['Hospedaje de esta noche por cargar', m(projected)]] : []), [1])}
@@ -109,5 +111,35 @@ ${h2('Huéspedes en casa')}${inh.length ? table(['Hab.', 'Huésped', 'Salida', '
     return { summary, sheets, html, filename: `Archivo-contable-${date}.xlsx` };
   }
 
-  return { buildDaily };
+  /* Auditoría nocturna automática: devuelve los cambios a aplicar para el día `date`. */
+  function splitRoom(P, c) {
+    P = +P || 0; const iva = +c.iva || 0, ish = +c.ish || 0, dsa = +c.dsa || 0;
+    if (c.incl !== true) return { base: r2(P), iva: r2(P * iva / 100), ish: r2(P * ish / 100), dsa: r2(dsa) };
+    const d = Math.min(dsa, P), base = r2((P - d) / (1 + (iva + ish) / 100)), vi = r2(base * iva / 100);
+    return { base, iva: vi, ish: r2(P - d - base - vi), dsa: r2(d) };
+  }
+  function planAudit(data, date, newId) {
+    const cfg = data.cfg || {}, all = data.rooms || [], res = data.res || [];
+    const num = id => { const x = all.find(y => y.id === id); return x ? x.num : (id || '—'); };
+    const fd = fdate(date, { year: undefined });
+    const updates = [], dirty = [], pendingDep = [];
+    let hab = 0, rev = 0, ns = 0;
+    res.filter(r => r.status === 'conf' && r.arr <= date).forEach(r => { updates.push({ id: r.id, data: Object.assign({}, r, { status: 'ns' }) }); ns++; });
+    res.filter(r => r.status === 'in').forEach(r => {
+      if (r.dep <= date) { pendingDep.push(r); return; }
+      if ((r.folio || []).some(l => l.auto && l.d === date)) return;
+      const sp = splitRoom(r.rate, cfg), f = (r.folio || []).slice(), L = (dept, desc, amt) => ({ id: newId(), d: date, dept, desc, amt: r2(amt), k: 'c', auto: 1 });
+      f.push(L('HAB', `Habitación ${num(r.room)} · noche del ${fd}`, sp.base));
+      if (sp.iva) f.push(L('IVA', `IVA ${cfg.iva}% hospedaje`, sp.iva));
+      if (sp.ish) f.push(L('ISH', `ISH ${cfg.ish}% hospedaje`, sp.ish));
+      if (sp.dsa) f.push(L('DSA', 'Derecho de saneamiento ambiental', sp.dsa));
+      updates.push({ id: r.id, data: Object.assign({}, r, { folio: f }) }); hab++; rev += sp.base;
+      const x = all.find(y => y.id === r.room); if (x && !x.area && x.hk !== 'fuera' && x.hk !== 'sucia') dirty.push(x.id);
+    });
+    const avail = all.filter(x => !x.area && x.hk !== 'fuera').length;
+    const inh = res.filter(r => r.status === 'in').length;
+    return { updates, dirty, pendingDep, audit: { d: date, at: new Date().toISOString(), hab, rev: r2(rev), ns, occ: avail ? Math.round(inh / avail * 100) : 0, auto: 1 } };
+  }
+
+  return { buildDaily, planAudit, splitRoom };
 });
