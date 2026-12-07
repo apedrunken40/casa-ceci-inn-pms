@@ -23,6 +23,9 @@ service cloud.firestore {
       allow update: if isAdmin() || (isStaff() && staffRoomChange());
     }
     match /res/{id}     { allow read: if isStaff(); allow write: if isFront(); }
+    match /park/{d}     { allow read, write: if isFront(); }
+    match /exp/{id}     { allow read, create, update: if isFront(); allow delete: if isAdmin(); }
+    match /week/{w}     { allow read: if isFront(); allow write: if isAdmin(); }
     match /log/{id}     { allow read: if isAdmin(); allow create: if isStaff(); allow update, delete: if false; }
     match /staff/{mail} { allow get: if signedIn() && (isAdmin() || mail == email()); allow list: if isAdmin(); allow write: if isAdmin(); }
   }

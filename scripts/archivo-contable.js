@@ -4,7 +4,7 @@ const crypto = require('crypto');
 const admin = require('firebase-admin');
 const nodemailer = require('nodemailer');
 const XLSX = require('xlsx');
-const { buildDaily, planAudit } = require('../report.js');
+const { buildDaily, planAudit, buildConta, weekStart, contaToWorkbook } = require('../report.js');
 
 const need = k => { const v = (process.env[k] || '').trim(); if (!v) { console.error(`Falta el secreto ${k} en GitHub (Settings → Secrets and variables → Actions).`); process.exit(1); } return v; };
 const addDays = (s, n) => { const d = new Date(s + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
@@ -24,12 +24,15 @@ const newId = () => Date.now().toString(36) + crypto.randomBytes(3).toString('he
   const since = addDays(date, -45);
 
   const load = async () => {
-    const [h, o, rs, vs] = await Promise.all([db.doc('cfg/hotel').get(), db.doc('cfg/ops').get(), db.collection('rooms').get(), db.collection('res').where('dep', '>=', since).get()]);
+    const [h, o, rs, vs, pk, ex, wk] = await Promise.all([db.doc('cfg/hotel').get(), db.doc('cfg/ops').get(), db.collection('rooms').get(), db.collection('res').where('dep', '>=', since).get(),
+      db.collection('park').where('d', '>=', since).get(), db.collection('exp').where('d', '>=', since).get(), db.collection('week').get()]);
+    const docs = q => q.docs.map(d => Object.assign({}, d.data(), { id: d.id }));
     if (!h.exists) { console.error('El hotel no está configurado en Firebase.'); process.exit(1); }
     return {
       cfg: Object.assign({}, h.data(), o.exists && o.data().bdate ? o.data() : {}),
       rooms: rs.docs.map(d => Object.assign({}, d.data(), { id: d.id })),
       res: vs.docs.map(d => Object.assign({ folio: [] }, d.data(), { id: d.id })),
+      park: docs(pk), exp: docs(ex), week: docs(wk),
     };
   };
 
@@ -58,15 +61,12 @@ const newId = () => Date.now().toString(36) + crypto.randomBytes(3).toString('he
     }
   }
 
-  /* ---------- 2. Archivo contable ---------- */
+  /* ---------- 2. Archivo contable (formato de contabilidad de Casa Ceci) ---------- */
   const rep = buildDaily(data, date);
-  const wb = XLSX.utils.book_new();
-  rep.sheets.forEach(([name, rows]) => {
-    const ws = XLSX.utils.aoa_to_sheet(rows);
-    ws['!cols'] = [{ wch: 34 }, { wch: 26 }, { wch: 14 }, { wch: 22 }, { wch: 30 }, { wch: 18 }, { wch: 14 }, { wch: 14 }];
-    XLSX.utils.book_append_sheet(wb, ws, name);
-  });
-  const xlsx = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
+  const conta = buildConta(data, weekStart(date), date);
+  const xlsx = XLSX.write(contaToWorkbook(XLSX, conta), { type: 'buffer', bookType: 'xlsx' });
+  const sd = conta.saldo, mx = n => new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' }).format(+n || 0);
+  const saldoHtml = `<div style="font-family:Arial,Helvetica,sans-serif;max-width:760px;margin:16px 0;border:1px solid #dbe4ef;border-radius:10px;padding:14px 18px"><div style="font-size:16px;font-weight:700;color:#1d4e89">${sd.title} · SALDO (al ${date})</div><table style="border-collapse:collapse;width:100%;margin-top:8px;font-size:14px">${[['Casa Ceci Inn (efectivo)', mx(sd.hotelCash)], ['Estacionamiento Ceci', mx(sd.parkTotal)], ['Saldo a favor', mx(sd.saldoFavor)], ['Egresos', mx(sd.expMXN)], ['Subtotal', mx(sd.C14)], ['Dólares', sd.usd + ' USD'], ['Caja chica', mx(sd.cajaChica)], ['TOTAL CASA CECI INN', mx(sd.total)], ['Total transferencias (netas)', mx(sd.trans)], ['Diferencia', mx(sd.diff)]].map(r => `<tr><td style="padding:5px 0;border-bottom:1px solid #eef2f7">${r[0]}</td><td style="padding:5px 0;border-bottom:1px solid #eef2f7;text-align:right;font-weight:700">${r[1]}</td></tr>`).join('')}</table><p style="color:#5a6b80;font-size:12px">Adjunto: ${conta.filename} con las hojas CASA CECI INN, ESTACIONAMIENTO CECI, EGRESOS y SALDO $ (semana en curso hasta hoy).</p></div>`;
 
   const user = need('SMTP_USER'), pass = need('SMTP_PASS').replace(/\s+/g, ''), to = need('REPORT_TO');
   const transport = process.env.SMTP_HOST
@@ -77,8 +77,8 @@ const newId = () => Date.now().toString(36) + crypto.randomBytes(3).toString('he
   const info = await transport.sendMail({
     from: `"${name}" <${user}>`, to,
     subject: `Archivo contable · ${name} · ${fecha}`,
-    html: rep.html,
-    attachments: [{ filename: rep.filename, content: xlsx }],
+    html: saldoHtml + rep.html,
+    attachments: [{ filename: conta.filename, content: xlsx }],
   });
   await log('Archivo contable enviado', `${date} · a ${to}`);
   console.log('Enviado:', info.messageId, 'para', to, 'fecha', date);

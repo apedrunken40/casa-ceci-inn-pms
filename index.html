@@ -201,7 +201,7 @@ legend{font-weight:700;font-size:15px;margin-bottom:8px;padding:0}
     </div>
   </div>
   <nav aria-label="Módulos">
-    <a data-go="inicio">Recepción</a><a data-go="rack">Rack</a><a data-go="reservas">Reservas</a><a data-go="ama">Ama de llaves</a><a data-go="auditoria">Auditoría nocturna</a><a data-go="reportes">Reportes</a><a data-go="actividad" id="navact" hidden>Actividad</a><a data-go="config">Administración</a>
+    <a data-go="inicio">Recepción</a><a data-go="rack">Rack</a><a data-go="reservas">Reservas</a><a data-go="ama">Ama de llaves</a><a data-go="auditoria">Auditoría nocturna</a><a data-go="caja">Caja</a><a data-go="reportes">Reportes</a><a data-go="actividad" id="navact" hidden>Actividad</a><a data-go="config">Administración</a>
   </nav>
 </header>
 <main id="main"><p class="empty">Cargando…</p></main>
@@ -222,12 +222,18 @@ const DEPT={COC:'Cocina',HAB:'Habitación',IVA:'IVA',ISH:'ISH',DSA:'Saneamiento 
 const CHG=['HAB','AYB','COC','MIN','LAV','SPA','EST','TEL','OTR'];
 const ST={conf:'Confirmada',in:'En casa',out:'Salida',cxl:'Cancelada',ns:'No show'};
 const HK={limpia:'Limpia',sucia:'Sucia',inspeccionada:'Inspeccionada',fuera:'Fuera de servicio'};
-const SRC=['Directo','Teléfono','Walk-in','Booking.com','Expedia','Airbnb','Agencia','Corporativo'];
-const PAY=['Efectivo','Tarjeta de crédito','Tarjeta de débito','Transferencia','Cuenta por cobrar'];
-const ROUTES=['inicio','rack','reservas','ama','auditoria','reportes','actividad','config'];
+const SRC=['Recepción','Booking.com','Expedia','Airbnb','Walk-in','Teléfono','Directo','Agencia','Corporativo'];
+const PAY=['Efectivo','Dólares','Transferencia','MercadoPago Débito','MercadoPago Crédito','Airbnb','Cloud/Stripe','Cuenta por cobrar'];
+const REGF=[['601','601 General de Ley Personas Morales'],['603','603 Personas Morales con Fines no Lucrativos'],['605','605 Sueldos y Salarios'],['606','606 Arrendamiento'],['612','612 Actividades Empresariales y Profesionales'],['616','616 Sin obligaciones fiscales'],['621','621 Incorporación Fiscal'],['625','625 Plataformas Tecnológicas'],['626','626 Régimen Simplificado de Confianza']];
+const USOS=[['G03','G03 Gastos en general'],['G01','G01 Adquisición de mercancías'],['S01','S01 Sin efectos fiscales'],['CP01','CP01 Pagos'],['D10','D10 Servicios educativos']];
+const ACOL={J:'Transferencia',K:'Airbnb',L:'Cloud/Stripe',M:'MercadoPago',O:'Efectivo',P:'Dólares',Q:'Baños'};
+const todayS=()=>{const t=new Date();return `${t.getFullYear()}-${String(t.getMonth()+1).padStart(2,'0')}-${String(t.getDate()).padStart(2,'0')}`};
+const cajaData=()=>({cfg:S.cfg,rooms:S.rooms,res:S.res,park:S.park,exp:S.exp,week:S.week});
+const parkStaff=()=>(S.cfg.parkStaff&&S.cfg.parkStaff.length?S.cfg.parkStaff:['LUIS','JESUS','ANDRES','CHRISTOPER']);
+const ROUTES=['inicio','rack','reservas','ama','auditoria','caja','reportes','actividad','config'];
 const DEF_TYPES=[{code:'HAB',name:'Habitación',rate:1200,cap:2},{code:'PET',name:'Suite Petit',rate:1800,cap:3}];
 const LKEY='pms-hotel-v1';
-let S={role:'',log:[],staff:[],user:null,uname:'',cfg:null,rooms:[],res:[],ready:false,mode:'',note:'',q:'',fs:'act',hf:'todas',rs:null};
+let S={park:[],exp:[],week:[],role:'',log:[],staff:[],user:null,uname:'',cfg:null,rooms:[],res:[],ready:false,mode:'',note:'',q:'',fs:'act',hf:'todas',rs:null};
 const resCut=()=>{const t=new Date(),y=t.getFullYear(),mo=t.getMonth();const d=new Date(y,mo-1,1);return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-01`};
 const mergeHist=()=>{if(S.hist&&S.hist.length){const ids=new Set(S.res.map(r=>r.id));S.res=S.res.concat(S.hist.filter(h=>!ids.has(h.id)))}};
 let db=null;const Q={};let UNS=[],lastH='',lastO='',logSub=null;const FB=window.FIREBASE_CONFIG,ADMINS=(window.ADMIN_EMAILS||[]).map(x=>String(x).toLowerCase());let M={id:null,tab:'datos',pre:{}};
@@ -280,8 +286,8 @@ document.addEventListener('click',()=>{keepAwake();if(beep.c&&beep.c.state==='su
 let tt;function toast(t,err){const e=$('#toast');e.textContent=t;e.className=err?'err':'';e.hidden=false;clearTimeout(tt);tt=setTimeout(()=>e.hidden=true,err?5200:3200)}
 
 /* ---------- datos ---------- */
-function saveLocal(){if(S.mode!=='local')return;try{localStorage.setItem(LKEY,JSON.stringify({cfg:S.cfg,rooms:S.rooms,res:S.res,log:S.log}))}catch(e){}}
-function loadLocal(){try{const j=JSON.parse(localStorage.getItem(LKEY)||'null');if(j){S.cfg=j.cfg;S.rooms=j.rooms||[];S.res=j.res||[];S.log=j.log||[]}}catch(e){}}
+function saveLocal(){if(S.mode!=='local')return;try{localStorage.setItem(LKEY,JSON.stringify({cfg:S.cfg,rooms:S.rooms,res:S.res,log:S.log,park:S.park,exp:S.exp,week:S.week}))}catch(e){}}
+function loadLocal(){try{const j=JSON.parse(localStorage.getItem(LKEY)||'null');if(j){S.cfg=j.cfg;S.rooms=j.rooms||[];S.res=j.res||[];S.log=j.log||[];S.park=j.park||[];S.exp=j.exp||[];S.week=j.week||[]}}catch(e){}}
 function wErr(e){toast('No se pudo guardar ('+((e&&e.code)||'error')+'). Revisa tu permiso de edición.',1)}
 function wr(p,body){Q[p]=(Q[p]||Promise.resolve()).then(()=>db.doc(p).set(body)).catch(wErr);return Q[p]}
 function cfgSplit(o){const h=Object.assign({},o);delete h.bdate;delete h.audits;return JSON.parse(JSON.stringify({h,o:{bdate:o.bdate||'',audits:o.audits||[]}}))}
@@ -314,6 +320,8 @@ function subscribe(){
   UNS.push(db.collection('rooms').onSnapshot(s=>{const prev=S.ready?new Map(S.rooms.map(x=>[x.id,x.hk])):null,prevI=new Map(S.rooms.map(x=>[x.id,x.issue&&x.issue.at]));S.rooms=s.docs.map(d=>Object.assign({},d.data(),{id:d.id}));if(prev)S.rooms.forEach(x=>{const pi=prevI.get(x.id);if(x.issue&&x.issue.at!==pi&&x.issue.by!==S.uname&&wants('issue'))notify(x.id,`Falla en habitación ${x.num}: ${x.issue.t} · ${x.issue.by}`);const p=prev.get(x.id);if(p&&p!==x.hk&&x.hkBy&&x.hkBy!==S.uname&&wants(x.hk))notify(x.id,x.hk==='limpia'&&S.role==='mant'?`Habitación ${x.num} limpia: lista para inspeccionar · ${x.hkBy}`:x.hk==='inspeccionada'?`Habitación ${x.num} inspeccionada: lista para vender · ${x.hkBy}`:`Habitación ${x.num}: ${HK[x.hk]} · ${x.hkBy}`)});ok('r')},er));
   UNS.push(db.collection('res').where('dep','>=',resCut()).onSnapshot(s=>{const prev=S.ready?new Map(S.res.map(r=>[r.id,r.status])):null;S.res=s.docs.map(d=>Object.assign({folio:[]},d.data(),{id:d.id}));mergeHist();if(prev&&!(s.metadata&&s.metadata.hasPendingWrites))S.res.forEach(r=>{const p=prev.get(r.id);if(p&&p!==r.status&&(r.status==='in'||r.status==='out')&&wants(r.status)){const n=rnum(r);notify(r.room,r.status==='out'?`Salida: habitación ${n} lista para limpiar`:`Check-in: ${surname(r.guest.name)} en habitación ${n}`)}else if(!p&&wants('new'))notify(null,`Nueva reserva: ${r.guest.name} · ${D.f(r.arr)}`)});ok('v')},er));
   subLog();
+  if(!isAma()){const sub=(c,q)=>{try{UNS.push(q.onSnapshot(s=>{S[c]=s.docs.map(d=>Object.assign({},d.data(),{id:d.id}));if(route()==='caja')render()},()=>{}))}catch(e){}};
+    sub('park',db.collection('park').where('d','>=',resCut()));sub('exp',db.collection('exp').where('d','>=',resCut()));sub('week',db.collection('week'))}
 }
 
 /* ---------- métricas ---------- */
@@ -344,6 +352,7 @@ function render(){
   if(!S.cfg){main.innerHTML=setupV();return}
   const note=(S.mode==='local'?'<div class="note">Modo demostración: falta conectar la base de datos; los datos se guardan solo en este dispositivo.</div>':'')+(S.note&&S.mode==='db'?`<div class="note">${esc(S.note)}</div>`:'');
   main.innerHTML=note+V[route()]();
+  if(route()==='caja'&&S.fk){const el=document.querySelector(S.fk);if(el&&document.activeElement!==el)try{el.focus();el.select&&el.select()}catch(e){}}
   if(route()==='reservas')drawResTable();
 }
 const V={};
@@ -455,6 +464,35 @@ async function runAudit(){
   toast(`Día cerrado: ${hab} habitaciones cargadas, ${ns} no show. Nueva fecha: ${D.f(D.add(b,1))}`);logAct('Auditoría nocturna',`Cierre del ${D.f(b)} · ${hab} hab. · ${m(rev)} · ${ns} no show`);
 }
 
+V.caja=()=>{if(isAma())return '<section class="card"><p class="empty">Sin acceso.</p></section>';
+  if(!window.ArchivoContable)return '<section class="card"><p class="empty">No se pudo cargar el módulo de caja.</p></section>';
+  const A=ArchivoContable,td=todayS(),ws=S.ws||A.weekStart(B()),sd=A.weekSaldo(cajaData(),ws),W=sd.W,wk=parkStaff(),wkd=S.week.find(w=>w.id===ws)||{};
+  const DN=['Lun','Mar','Mié','Jue','Vie','Sáb','Dom'],num=v=>v?esc(v):'';
+  const pkIn=(d,k,v)=>`<input type="number" step="0.01" inputmode="decimal" data-pk="${d}|${k}" value="${num(v)}"${d>td?' disabled':''} style="min-width:84px">`;
+  const kp=[['Efectivo hotel',m(sd.hotelCash)],['Estacionamiento',m(sd.parkTotal)],['Egresos',m(sd.expMXN)],['Subtotal en caja',m(sd.C14)],['Total Casa Ceci',m(sd.total)],['Dólares',sd.usd+' USD'],['Transferencias netas',m(sd.trans)]];
+  const wf=(f,label,val,auto)=>`<div class="li"><div class="w">${label}</div>${ADM?`<input type="number" step="0.01" data-wkf="${f}" value="${wkd[f]!=null&&wkd[f]!==''?esc(wkd[f]):''}" placeholder="${esc(auto)}" style="max-width:150px;text-align:right">`:`<b>${esc(val)}</b>`}</div>`;
+  const ln=(l,v,b)=>`<div class="li"><div class="w">${b?'<b>'+l+'</b>':l}</div><b style="white-space:nowrap">${v}</b></div>`;
+  return `<section class="card"><div class="ch"><h2>Caja · ${esc(sd.title.replace('Conta. ',''))}</h2><div class="flt">${ADM?'<button class="btn sm" data-wk="-7">‹ Semana anterior</button><button class="btn sm" data-wk="0">Esta semana</button><button class="btn sm" data-wk="7">Siguiente ›</button>':''}<button class="btn pri" data-act="contaxls">Descargar Excel de contabilidad</button></div></div>
+  <p class="mu" style="margin:0">Mismo formato que su archivo contable: hojas CASA CECI INN, ESTACIONAMIENTO CECI, EGRESOS y SALDO $. Los cobros del hotel se llenan solos con los pagos de los folios.</p></section>
+  <section class="kpis">${kp.map(x=>`<div class="kpi"><span>${x[0]}</span><b>${esc(x[1])}</b></div>`).join('')}</section>
+  <section class="card"><div class="ch"><h2>Estacionamiento y baños</h2><span class="mu">Fondo de cambio: ${m(S.cfg.parkCambio!=null?S.cfg.parkCambio:250)}</span></div>
+  <div class="scroll"><table><thead><tr><th>Día</th><th class="r">Ingreso</th>${wk.map(n=>`<th class="r">${esc(n)}</th>`).join('')}<th class="r">Subtotal</th><th class="r">Dólares</th><th class="r">Baños</th></tr></thead><tbody>
+  ${sd.parkDays.map((p,i)=>{const o=S.park.find(x=>x.id===p.d)||{};return `<tr><td style="white-space:nowrap"><b>${DN[i]}</b> ${D.f(p.d)}</td><td>${pkIn(p.d,'ing',o.ing)}</td>${wk.map(n=>`<td>${pkIn(p.d,'w:'+n,(o.pay||{})[n])}</td>`).join('')}<td class="r"><b>${m(p.sub)}</b></td><td>${pkIn(p.d,'usd',o.usd)}</td><td>${pkIn(p.d,'banos',o.banos)}</td></tr>`}).join('')}
+  <tr><td><b>Total</b></td><td class="r"><b>${m(sd.parkDays.reduce((a,p)=>a+p.ing,0))}</b></td>${wk.map((n,j)=>`<td class="r">${m(sd.parkDays.reduce((a,p)=>a+p.pays[j],0))}</td>`).join('')}<td class="r"><b>${m(sd.parkTotal)}</b></td><td class="r"><b>${sd.parkUSD} USD</b></td><td class="r"><b>${m(sd.banos)}</b></td></tr></tbody></table></div>
+  <p class="mu" style="font-size:13px">Columnas por trabajador = lo que se le paga del dinero del estacionamiento ese día. Se guarda al salir de cada casilla.</p></section>
+  <section class="card"><div class="ch"><h2>Egresos</h2><b>${m(sd.expMXN)}${sd.expUSD?' · '+sd.expUSD+' USD':''}</b></div>
+  <div class="g3"><label>Fecha<input type="date" id="ex_d" value="${esc(td>=ws&&td<=sd.we?td:ws)}" min="${ws}" max="${sd.we}"></label>${fld('ex_p','Proveedor','')}${fld('ex_desc','Descripción *','')}<label>Régimen<select id="ex_reg"><option value="">Sin régimen</option><option value="625">REG 625 Plataformas</option><option value="621">REG 621 RIF</option></select></label>${fld('ex_mxn','Monto en pesos','','number')}${fld('ex_usd','Dólares','','number')}</div>
+  <div class="mf"><button class="btn pri" data-act="addexp">Agregar egreso</button></div>
+  <div class="scroll"><table class="stack"><thead><tr><th>Fecha</th><th>Proveedor</th><th>Descripción</th><th>Régimen</th><th class="r">Pesos</th><th class="r">Dólares</th><th>Capturó</th><th></th></tr></thead><tbody>
+  ${W.exp.map(e=>`<tr><td>${D.f(e.d)}</td><td>${esc(e.prov||'')}</td><td>${esc(e.desc)}</td><td>${e.reg?'REG '+esc(e.reg):''}</td><td class="r">${+e.mxn?m(e.mxn):''}</td><td class="r">${+e.usd?esc(e.usd)+' USD':''}</td><td class="mu">${esc(e.by||'')}</td><td>${ADM?`<button class="btn sm dng" data-delexp="${esc(e.id)}">Quitar</button>`:''}</td></tr>`).join('')||'<tr><td colspan="8" class="empty">Sin egresos esta semana.</td></tr>'}</tbody></table></div></section>
+  <div class="cols3">
+  <section class="card" style="grid-column:span 2"><div class="ch"><h2>Cobros del hotel</h2><span class="mu">${W.rows.length} movimientos</span></div><div class="scroll"><table class="stack"><thead><tr><th>Día</th><th>Tipo</th><th>Huésped</th><th>F</th><th>Noches</th><th>Hab.</th><th>Forma</th><th class="r">Importe</th></tr></thead><tbody>
+  ${W.rows.map(r=>`<tr><td>${D.f(r.d)}</td><td>${esc(r.tipo)}</td><td>${esc(r.name)}</td><td>${esc(r.fac)}</td><td>${esc(r.n)}</td><td>${esc(r.hab)}</td><td>${esc(ACOL[r.col])}${r.card?' '+esc(r.card):''}${r.ant!==''?' · anticipo':''}</td><td class="r">${r.col==='P'?esc(r.v)+' USD':m(r.v)}</td></tr>`).join('')||'<tr><td colspan="8" class="empty">Sin cobros registrados esta semana.</td></tr>'}</tbody></table></div></section>
+  <section class="card"><h2 style="margin-bottom:8px">Saldo $</h2>
+  ${ln('Casa Ceci Inn (efectivo)',m(sd.hotelCash))}${ln('Estacionamiento Ceci',m(sd.parkTotal))}${ln('$',m(sd.C10),1)}${wf('saldoFavor','Saldo a favor',m(sd.saldoFavor),sd.saldoFavor)}${ln('$',m(sd.C12),1)}${ln('Egresos',m(sd.expMXN))}${ln('Subtotal',m(sd.C14),1)}
+  ${wf('usdPrev','Dólares semana pasada',sd.usdPrev+' USD',sd.usdPrev)}${ln('Dólares',sd.usd+' USD',1)}${wf('cajaChica','Caja chica',m(sd.cajaChica),0)}${ln('TOTAL CASA CECI INN',m(sd.total),1)}
+  <h2 style="margin:16px 0 6px;font-size:18px">Transferencias (netas de comisión)</h2>${ln('Transferencia/Cloudbeds',m(sd.net.J))}${ln(`Airbnb (−${sd.c.airbnb}%)`,m(sd.net.K))}${ln(`MercadoPago (−${sd.c.mp}%)`,m(sd.net.M))}${ln(`Cloud/Stripe (−${sd.c.stripe}%)`,m(sd.net.L))}${ln('Total transferencias',m(sd.trans),1)}${wf('ref','Referencia',m(sd.ref),sd.ref)}${ln('Diferencia',m(sd.diff),1)}
+  ${ADM?'<p class="mu" style="font-size:13px">Las casillas vacías usan el valor automático (el de la semana anterior). Escribe un número para fijarlo.</p>':''}</section></div>`};
 V.reportes=()=>{
   const b=B(),av=availRooms(),mo=b.slice(0,7);
   const fc=[...Array(14)].map((_,i)=>{const d=D.add(b,i),n=S.res.filter(r=>(r.status==='in'||r.status==='conf')&&r.arr<=d&&d<r.dep).length;return {d,n,p:av?Math.round(n/av*100):0,a:S.res.filter(r=>r.arr===d&&(r.status==='conf'||r.status==='in')).length}});
@@ -468,7 +506,7 @@ V.reportes=()=>{
   <section class="card"><div class="ch"><h2>Ingresos de ${esc(mes)}</h2><b>${m(tot)}</b></div>${bars(byD,m)}</section>
   <section class="card"><div class="ch"><h2>Cobros de ${esc(mes)}</h2></div>${bars(byP,m)}<h2 style="margin:18px 0 8px">Noches por canal</h2>${bars(src,v=>v+' n')}</section>
   </div>
-  <section class="card" style="margin-top:16px"><div class="ch"><h2>Archivo contable</h2><div class="flt"><input type="date" id="ac_d" value="${esc(S.acd||b)}" aria-label="Fecha del archivo contable"><button class="btn pri" data-act="acxls">Descargar Excel</button></div></div>
+  <section class="card" style="margin-top:16px"><div class="ch"><h2>Archivo contable</h2><div class="flt"><input type="date" id="ac_d" value="${esc(S.acd||b)}" aria-label="Fecha del archivo contable"><button class="btn" data-act="acxls">Resumen del día (Excel)</button><button class="btn pri" data-act="contaxls">Formato contabilidad de la semana</button></div></div>
   <p class="mu" style="margin-top:0">Se envía automáticamente por correo todos los días a las 11:00 p. m. Aquí puedes consultarlo o descargarlo de cualquier día.</p>
   <div id="ac_v">${window.ArchivoContable?ArchivoContable.buildDaily({cfg:S.cfg,rooms:S.rooms,res:S.res},S.acd||b).html:'<p class="empty">No se pudo cargar el módulo del archivo contable.</p>'}</div></section>`;
 };
@@ -479,6 +517,7 @@ V.config=()=>{const c=S.cfg;
   return `<section class="card"><h2 style="margin-bottom:10px">Hotel</h2><div class="g3">
   ${fld('c_name','Nombre del hotel',c.name)}${fld('c_cur','Moneda (código ISO)',c.cur)}${fld('c_iva','IVA federal %',c.iva,'number')}${fld('c_ish','ISH Baja California Sur %',c.ish,'number')}${fld('c_dsa','Saneamiento ambiental Los Cabos ($ por habitación por noche)',c.dsa||0,'number')}<label class="ck" style="align-self:end"><input type="checkbox" id="c_incl"${incl(c)?' checked':''}>Los precios ya incluyen impuestos</label>${fld('c_bd','Fecha de negocio',c.bdate,'date')}${fld('c_att','Recamaristas (separadas por coma)',(c.att||[]).join(', '))}
   </div><div class="mf"><button class="btn pri" data-act="savecfg">Guardar datos del hotel</button></div></section>
+  <section class="card"><h2 style="margin-bottom:10px">Caja y comisiones</h2><div class="g3">${fld('cj_a','Comisión Airbnb %',(c.com||{}).airbnb??3.71,'number')}${fld('cj_s','Comisión Cloud/Stripe %',(c.com||{}).stripe??10.6,'number')}${fld('cj_m','Comisión MercadoPago %',(c.com||{}).mp??3.76,'number')}${fld('cj_fx','Tipo de cambio USD (pesos)',c.fx||18,'number')}${fld('cj_w','Trabajadores del estacionamiento (separados por coma)',(c.parkStaff||['LUIS','JESUS','ANDRES','CHRISTOPER']).join(', '))}${fld('cj_c','Fondo de cambio estacionamiento',c.parkCambio??250,'number')}${fld('cj_r','Referencia de transferencias (Diferencia)',c.transRef??15000,'number')}</div><div class="mf"><button class="btn pri" data-act="savecaja">Guardar caja</button></div></section>
   <section class="card"><div class="ch"><h2>Habitaciones y precios</h2><button class="btn" data-act="preset">Cargar habitaciones como en Cloudbeds</button></div><p class="mu" style="margin-top:0">El precio es por noche <b>antes de impuestos</b>; la app agrega IVA, ISH y saneamiento al cargar cada noche. Se aplica automáticamente al asignar la habitación en una reserva. Recepción no puede cambiarlo; solo administración.</p><div class="scroll"><table class="stack"><thead><tr><th>Hab.</th><th>Nombre (Cloudbeds)</th><th>Camas y amenidades</th><th>Cap.</th><th>Tipo</th><th>Precio por noche (más impuestos)</th><th>Estado</th><th></th></tr></thead><tbody>
   ${S.rooms.slice().sort(cmpRoom).map(x=>`<tr><td><b>${esc(x.num)}</b></td><td><input data-rnm="${esc(x.id)}" value="${esc(x.name||'')}" style="min-width:170px"></td><td><input data-rbd="${esc(x.id)}" value="${esc(x.beds||'')}" style="min-width:220px"></td><td><input type="number" min="0" data-rcp="${esc(x.id)}" value="${esc(x.cap||'')}" style="width:70px"></td><td>${x.area?areaLabel(x):`<select data-rt="${esc(x.id)}">${c.types.map(t=>opt(t.code,t.name,x.type)).join('')}</select>`}</td><td>${x.area?'<span class="mu">No se renta</span>':`<input type="number" min="0" step="1" data-rp="${esc(x.id)}" value="${esc(x.rate??'')}" placeholder="${esc(priceOf('',x.type))}" style="width:140px">`}</td><td class="h-${x.hk}">${HK[x.hk]}</td><td><button class="btn sm dng" data-delroom="${esc(x.id)}">Eliminar</button></td></tr>`).join('')}
   </tbody></table></div><p class="mu" style="font-size:13px">Los cambios de precio se guardan al salir del campo. No modifican reservas ya hechas.</p>
@@ -521,6 +560,8 @@ function formV(v,r){
   else if(inh)bt.push('<button class="btn" data-act="save">Guardar cambios</button>','<button class="btn pri" data-act="checkout">Check-out</button>');
   else if(r.status!=='out')bt.push('<button class="btn" data-act="reinstate">Reactivar reserva</button>');
   return `<fieldset${lock?' disabled':''}><legend>Huésped</legend><div class="g2">${fld('f_name','Nombre completo *',g.name)}${fld('f_email','Correo',g.email,'email')}${fld('f_phone','Teléfono',g.phone,'tel')}${fld('f_doc','Identificación / pasaporte',g.doc)}${fld('f_country','Nacionalidad',g.country)}${fld('f_company','Empresa / agencia',g.company)}</div></fieldset>
+  <fieldset${lock?' disabled':''}><legend>Facturación</legend><label class="ck"><input type="checkbox" id="f_fac"${v.fac?' checked':''}>¿Requiere factura?</label>
+  <div class="g3" id="f_fisw" style="margin-top:8px"${v.fac?'':' hidden'}>${fld('f_rfc','RFC *',(v.fis||{}).rfc)}${fld('f_rs','Razón social *',(v.fis||{}).rs)}${fld('f_cp','Código postal fiscal *',(v.fis||{}).cp)}<label>Régimen fiscal<select id="f_reg">${REGF.map(o=>opt(o[0],o[1],(v.fis||{}).reg||'616')).join('')}</select></label><label>Uso de CFDI<select id="f_uso">${USOS.map(o=>opt(o[0],o[1],(v.fis||{}).uso||'G03')).join('')}</select></label>${fld('f_fem','Correo para la factura',(v.fis||{}).email||g.email,'email')}</div></fieldset>
   <fieldset${lock?' disabled':''}><legend>Estancia</legend><div class="g3">
    <label>Llegada<input type="date" id="f_arr" value="${esc(v.arr)}"${inh?' disabled':''}></label><label>Salida<input type="date" id="f_dep" value="${esc(v.dep)}"></label><label>Noches<output id="f_n"></output></label>
    <label>Adultos<input type="number" id="f_ad" min="1" max="10" value="${esc(v.ad)}"></label><label>Niños<input type="number" id="f_ch" min="0" max="10" value="${esc(v.ch)}"></label><label>Origen<select id="f_src">${SRC.map(s=>opt(s,s,v.src)).join('')}</select></label>
@@ -547,7 +588,9 @@ function readForm(){
   if(!name){toast('Escribe el nombre del huésped',1);$('#f_name').focus();return null}
   const arr=g('#f_arr'),dep=g('#f_dep');if(!arr||!dep||dep<=arr){toast('La salida debe ser posterior a la llegada',1);return null}
   const rate=parseFloat(g('#f_rate'));if(!(rate>=0)){toast('Escribe una tarifa válida',1);return null}
-  return {guest:{name,email:g('#f_email'),phone:g('#f_phone'),doc:g('#f_doc'),country:g('#f_country'),company:g('#f_company')},arr,dep,ad:Math.max(1,parseInt(g('#f_ad'))||1),ch:Math.max(0,parseInt(g('#f_ch'))||0),type:g('#f_type'),room:g('#f_room'),rate:r2(rate),src:g('#f_src'),notes:g('#f_notes')};
+  const fac=$('#f_fac').checked,fis=fac?{rfc:g('#f_rfc').toUpperCase(),rs:g('#f_rs'),cp:g('#f_cp'),reg:g('#f_reg'),uso:g('#f_uso'),email:g('#f_fem')}:null;
+  if(fac&&(!/^[A-ZÑ&]{3,4}\d{6}[A-Z0-9]{3}$/.test(fis.rfc)||!fis.rs||!/^\d{5}$/.test(fis.cp))){toast('Revisa los datos de factura: RFC válido, razón social y código postal de 5 dígitos',1);return null}
+  return {fac,fis,guest:{name,email:g('#f_email'),phone:g('#f_phone'),doc:g('#f_doc'),country:g('#f_country'),company:g('#f_company')},arr,dep,ad:Math.max(1,parseInt(g('#f_ad'))||1),ch:Math.max(0,parseInt(g('#f_ch'))||0),type:g('#f_type'),room:g('#f_room'),rate:r2(rate),src:g('#f_src'),notes:g('#f_notes')};
 }
 function saveForm(){
   const r=M.id?S.res.find(x=>x.id===M.id):null,f=readForm();if(!f)return null;
@@ -577,7 +620,7 @@ function folioV(r){
   return `<div class="scroll"><table class="stack"><thead><tr><th>Fecha</th><th>Concepto</th><th>Descripción</th><th class="r">Cargo</th><th class="r">Abono</th><th></th></tr></thead><tbody>${rows||'<tr><td colspan="6" class="empty">Folio sin movimientos.</td></tr>'}</tbody></table></div>
   <div class="tot"><span>Cargos<b>${m(sumK(r,'c'))}</b></span><span>Pagos<b>${m(sumK(r,'p'))}</b></span><span class="due">Saldo<b>${m(bl)}</b></span></div>
   ${open?`<div class="post"><div><b>Cargar a la cuenta</b><div class="row"><label>Concepto<select id="p_dept">${CHG.map(k=>opt(k,DEPT[k],'AYB')).join('')}</select></label><label>Importe<input id="p_amt" type="number" step="0.01" min="0"></label></div><label>Descripción<input id="p_desc" placeholder="p. ej. cena restaurante"></label><label class="ck" style="margin-top:8px"><input type="checkbox" id="p_tax" checked>${incl(S.cfg)?'El importe ya incluye IVA '+esc(S.cfg.iva)+'%':'Agregar IVA '+esc(S.cfg.iva)+'%'}</label><div class="mf" style="margin-top:8px"><button class="btn pri" data-act="charge">Cargar</button></div></div>
-  <div><b>Registrar pago</b><div class="row"><label>Forma de pago<select id="y_meth">${PAY.map(p=>opt(p,p,'Tarjeta de crédito')).join('')}</select></label><label>Importe<input id="y_amt" type="number" step="0.01" value="${bl>0?bl.toFixed(2):''}"></label></div><label>Referencia / últimos 4 dígitos<input id="y_ref"></label><p class="mu" style="font-size:13px;margin:6px 0 0">Usa un importe negativo para registrar una devolución.</p><div class="mf" style="margin-top:8px"><button class="btn pri" data-act="pay">Aplicar pago</button></div></div></div>`:'<p class="mu">Folio cerrado.</p>'}
+  <div><b>Registrar pago</b><div class="row"><label>Forma de pago<select id="y_meth">${PAY.map(p=>opt(p,p,'Efectivo')).join('')}</select></label><label>Importe en pesos<input id="y_amt" type="number" step="0.01" value="${bl>0?bl.toFixed(2):''}"></label></div><div class="row" id="y_usdw" hidden><label>Dólares recibidos (USD)<input id="y_usd" type="number" step="0.01"></label><label>Tipo de cambio<input id="y_fx" type="number" step="0.01" value="${esc(S.cfg.fx||18)}"></label></div><label>Referencia / últimos 4 dígitos<input id="y_ref"></label><p class="mu" style="font-size:13px;margin:6px 0 0">Usa un importe negativo para registrar una devolución.</p><div class="mf" style="margin-top:8px"><button class="btn pri" data-act="pay">Aplicar pago</button></div></div></div>`:'<p class="mu">Folio cerrado.</p>'}
   <div class="mf"><button class="btn" data-act="copyfolio">Copiar folio</button>${r.status==='in'?'<button class="btn pri" data-act="checkout">Check-out</button>':''}</div>`;
 }
 function folioPut(fn){const r=S.res.find(x=>x.id===M.id);if(!r)return;const f=(r.folio||[]).map(l=>Object.assign({},l));if(fn(f,r)===false)return;put('res',r.id,Object.assign({},r,{folio:f}));drawModal()}
@@ -590,7 +633,7 @@ function ask(title,text,okL,fn){$('#cfc').innerHTML=`<div class="mh"><h2>${esc(t
 
 /* ---------- eventos ---------- */
 document.addEventListener('click',e=>{
-  const t=e.target.closest('[data-go],[data-open],[data-new],[data-act],[data-tab],[data-hk],[data-void],[data-room],[data-rs],[data-co],[data-hf],[data-cf],[data-delroom],[data-deltype],[data-delstaff],[data-issue],[data-issueok]');
+  const t=e.target.closest('[data-go],[data-open],[data-new],[data-act],[data-tab],[data-hk],[data-void],[data-room],[data-rs],[data-co],[data-hf],[data-cf],[data-delroom],[data-deltype],[data-delstaff],[data-issue],[data-issueok],[data-wk],[data-delexp]');
   if(!t){if(e.target===$('#ov'))closeM();if(e.target===$('#cf'))$('#cf').hidden=true;return}
   const d=t.dataset;
   if(d.cf!==undefined){$('#cf').hidden=true;if(d.cf==='1'&&ask.fn)ask.fn();return}
@@ -610,6 +653,8 @@ document.addEventListener('click',e=>{
   if(d.delroom){const x=room(d.delroom);if(S.res.some(r=>r.room===x.id&&(r.status==='conf'||r.status==='in'))){toast('La habitación tiene reservas activas',1);return}ask('Eliminar habitación '+x.num,'Se quitará del inventario.','Eliminar',()=>del('rooms',x.id));return}
   if(d.deltype){const c=S.cfg,i=+d.deltype,ty=c.types[i];if(S.rooms.some(x=>x.type===ty.code)||S.res.some(r=>r.type===ty.code&&(r.status==='conf'||r.status==='in'))){toast('Ese tipo tiene habitaciones o reservas activas',1);return}if(c.types.length<2)return;put('cfg','hotel',Object.assign({},c,{types:c.types.filter((_,j)=>j!==i)}));return}
   if(d.delstaff){const em=d.delstaff;ask('Quitar acceso',`${em} ya no podrá entrar a la aplicación.`,'Quitar acceso',()=>{db.doc('staff/'+em).delete().then(()=>{toast('Acceso retirado');logAct('Personal dado de baja',em)},wErr)});return}
+  if(d.wk){const A=ArchivoContable;S.ws=d.wk==='0'?null:A.weekStart(D.add(S.ws||A.weekStart(B()),+d.wk));render();return}
+  if(d.delexp){const e=S.exp.find(x=>x.id===d.delexp);if(e&&ADM)ask('Quitar egreso',`${e.desc} · ${m(e.mxn||0)}`,'Quitar',()=>{del('exp',e.id);logAct('Egreso eliminado',`${e.desc} · ${m(e.mxn||0)}`)});return}
   const a=d.act;if(!a)return;
   if(a==='fblogin'){fbLogin();return}
   if(a==='fbreset'){const em=$('#fb_em').value.trim();if(!em){toast('Escribe tu correo primero',1);return}firebase.auth().sendPasswordResetEmail(em).then(()=>toast('Te enviamos un correo para restablecer la contraseña'),e=>toast('No se pudo enviar: '+(e.code||''),1));return}
@@ -630,12 +675,18 @@ document.addEventListener('click',e=>{
     folioPut(f=>{const c=S.cfg,ish=dept==='HAB'?(+c.ish||0):0;
       if(tx&&incl(c)){const base=r2(amt/(1+(iva+ish)/100)),vi=r2(base*iva/100),vs=r2(amt-base-vi);f.push(line(dept,desc,base,B()));if(vi)f.push(line('IVA',`IVA ${iva}% · ${desc}`,vi,B()));if(ish&&vs)f.push(line('ISH',`ISH ${ish}% · ${desc}`,vs,B()))}
       else{f.push(line(dept,desc,amt,B()));if(tx&&iva)f.push(line('IVA',`IVA ${iva}% · ${desc}`,amt*iva/100,B()));if(tx&&ish)f.push(line('ISH',`ISH ${ish}% · ${desc}`,amt*ish/100,B()))}});toast('Cargo aplicado');{const r=S.res.find(x=>x.id===M.id);logAct('Cargo',`${r?r.guest.name:''} · ${DEPT[dept]} · ${desc} · ${m(amt)}`)}}
-  else if(a==='pay'){const amt=parseFloat($('#y_amt').value),meth=$('#y_meth').value,ref=$('#y_ref').value.trim();
+  else if(a==='pay'){const meth=$('#y_meth').value,ref=$('#y_ref').value.trim(),usd=parseFloat($('#y_usd').value)||0,fx=parseFloat($('#y_fx').value)||0;let amt=parseFloat($('#y_amt').value);
+    if(meth==='Dólares'){if(!usd||!fx){toast('Escribe los dólares y el tipo de cambio',1);return}amt=r2(usd*fx)}
     if(!amt){toast('Escribe el importe del pago',1);return}
-    folioPut(f=>{f.push(line('PAG',(amt<0?'Devolución ':'')+meth+(ref?' · '+ref:''),amt,B(),'p',{meth}))});toast(amt<0?'Devolución registrada':'Pago aplicado');{const r=S.res.find(x=>x.id===M.id);logAct(amt<0?'Devolución':'Pago',`${r?r.guest.name:''} · ${meth} · ${m(amt)}`)}}
+    const rr=S.res.find(x=>x.id===M.id),ex={meth};if(meth==='Dólares'){ex.usd=r2(usd);ex.fx=fx}if(rr&&rr.status==='conf')ex.ant=1;
+    folioPut(f=>{f.push(line('PAG',(amt<0?'Devolución ':'')+meth+(meth==='Dólares'?` ${usd} USD × ${fx}`:'')+(ref?' · '+ref:''),amt,B(),'p',ex))});toast(amt<0?'Devolución registrada':'Pago aplicado');{const r=S.res.find(x=>x.id===M.id);logAct(amt<0?'Devolución':'Pago',`${r?r.guest.name:''} · ${meth} · ${m(amt)}`)}}
   else if(a==='copyfolio'){const r=S.res.find(x=>x.id===M.id);navigator.clipboard.writeText(folioText(r)).then(()=>toast('Folio copiado al portapapeles'),()=>toast('No se pudo copiar',1))}
   else if(a==='audit')ask('Cerrar el día '+D.f(B()),'Se cargarán las noches, se marcarán los no show y la fecha de negocio avanzará un día.','Ejecutar auditoría',runAudit);
   else if(a==='create')createHotel();
+  else if(a==='addexp'){const dd=$('#ex_d').value,desc=$('#ex_desc').value.trim(),mx=r2($('#ex_mxn').value),us=r2($('#ex_usd').value);if(!dd||!desc||(!mx&&!us)){toast('Escribe fecha, descripción y monto',1);return}
+    const o={d:dd,prov:$('#ex_p').value.trim(),desc,reg:$('#ex_reg').value,mxn:mx,usd:us,by:S.uname||'',at:new Date().toISOString()};put('exp',uid(),o);logAct('Egreso',`${desc} · ${mx?m(mx):''}${us?' '+us+' USD':''}`);toast('Egreso agregado')}
+  else if(a==='contaxls')contaDownload();
+  else if(a==='savecaja'){const c=S.cfg,v=id=>parseFloat($(id).value);put('cfg','hotel',Object.assign({},c,{com:{airbnb:isNaN(v('#cj_a'))?3.71:v('#cj_a'),stripe:isNaN(v('#cj_s'))?10.6:v('#cj_s'),mp:isNaN(v('#cj_m'))?3.76:v('#cj_m')},fx:v('#cj_fx')||18,parkStaff:$('#cj_w').value.split(',').map(x=>x.trim().toUpperCase()).filter(Boolean),parkCambio:isNaN(v('#cj_c'))?250:v('#cj_c'),transRef:isNaN(v('#cj_r'))?15000:v('#cj_r')}));logAct('Configuración','Caja: comisiones y parámetros');toast('Configuración de caja guardada')}
   else if(a==='preset'){if(!ADM)return;ask('Cargar habitaciones como en Cloudbeds','Se ponen los 11 cuartos rentables con su nombre, camas y capacidad, la 7 como vivienda de personal y la 11 Studio Galerón. Se conservan los precios y estados ya capturados.','Cargar',applyPreset)}
   else if(a==='hist'){t.disabled=true;db.collection('res').where('dep','<',resCut()).get().then(s=>{S.hist=s.docs.map(d=>Object.assign({folio:[]},d.data(),{id:d.id}));mergeHist();S.fs='all';render();toast(`${S.hist.length} reservas anteriores cargadas`)},e=>{t.disabled=false;wErr(e)})}
   else if(a==='bdtoday'){const td=new Date(),v=`${td.getFullYear()}-${String(td.getMonth()+1).padStart(2,'0')}-${String(td.getDate()).padStart(2,'0')}`;put('cfg','hotel',Object.assign({},S.cfg,{bdate:v}));logAct('Fecha de negocio ajustada',`${S.cfg.bdate} → ${v}`);toast('Fecha de negocio: '+D.f(v,{year:'numeric'}))}
@@ -654,6 +705,10 @@ document.addEventListener('change',e=>{const t=e.target;
   else if(t.dataset.oon!==undefined){const x=room(t.dataset.oon);if(x)put('rooms',x.id,Object.assign({},x,{oon:t.value.trim()}))}
   else if(t.dataset.rt!==undefined){const x=room(t.dataset.rt);if(x)put('rooms',x.id,Object.assign({},x,{type:t.value}))}
   else if(t.id==='rf'){S.fs=t.value;drawResTable()}
+  else if(t.id==='y_meth'){const u=t.value==='Dólares';$('#y_usdw').hidden=!u;$('#y_amt').readOnly=u}
+  else if(t.id==='f_fac'){$('#f_fisw').hidden=!t.checked}
+  else if(t.dataset.pk!==undefined){const [d,k]=t.dataset.pk.split('|'),val=t.value===''?'':r2(t.value);setTimeout(()=>{const o=JSON.parse(JSON.stringify(S.park.find(p=>p.id===d)||{d,pay:{}}));delete o.id;o.d=d;o.pay=o.pay||{};if(k.startsWith('w:')){const n=k.slice(2);if(val==='')delete o.pay[n];else o.pay[n]=val}else{if(val==='')delete o[k];else o[k]=val}put('park',d,o)},0)}
+  else if(t.dataset.wkf!==undefined&&ADM){const f=t.dataset.wkf,ws=S.ws||ArchivoContable.weekStart(B()),o=JSON.parse(JSON.stringify(S.week.find(w=>w.id===ws)||{}));delete o.id;o[f]=t.value===''?'':r2(t.value);setTimeout(()=>{put('week',ws,o);logAct('Caja',`Semana ${ws}: ${f} = ${t.value||'automático'}`)},0)}
   else if(t.id==='ac_d'){S.acd=t.value;render()}
 });
 async function doLogin(){const u=$('#l_user').value.trim(),p=$('#l_pass').value,c=S.cfg;let ok;
@@ -661,6 +716,7 @@ async function doLogin(){const u=$('#l_user').value.trim(),p=$('#l_pass').value,
   if(ok){setAdm(true);toast('Bienvenido, administración')}else{toast('Usuario o contraseña incorrectos',1);$('#l_pass').value=''}}
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.target.id==='l_pass'||e.target.id==='l_user'))doLogin();if(e.key==='Enter'&&(e.target.id==='fb_em'||e.target.id==='fb_pw'))fbLogin()});
 function loadXLSX(){return window.XLSX?Promise.resolve():new Promise((ok,ko)=>{const sc=document.createElement('script');sc.src='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';sc.onload=ok;sc.onerror=ko;document.head.appendChild(sc)})}
+async function contaDownload(){try{await loadXLSX();const ws=route()==='caja'?(S.ws||ArchivoContable.weekStart(B())):ArchivoContable.weekStart(S.acd||B());const c=ArchivoContable.buildConta(cajaData(),ws);XLSX.writeFile(ArchivoContable.contaToWorkbook(XLSX,c),c.filename);logAct('Archivo contable descargado',c.filename)}catch(e){toast('No se pudo generar el Excel. Revisa tu conexión.',1)}}
 async function acDownload(){try{await loadXLSX();const rep=ArchivoContable.buildDaily({cfg:S.cfg,rooms:S.rooms,res:S.res},S.acd||B());const wb=XLSX.utils.book_new();rep.sheets.forEach(([n,rows])=>{const ws=XLSX.utils.aoa_to_sheet(rows);ws['!cols']=[{wch:34},{wch:26},{wch:14},{wch:22},{wch:30},{wch:18},{wch:14},{wch:14}];XLSX.utils.book_append_sheet(wb,ws,n)});XLSX.writeFile(wb,rep.filename);logAct('Archivo contable descargado',rep.summary.date)}catch(e){toast('No se pudo generar el Excel. Revisa tu conexión.',1)}}
 function fbLogin(){const em=$('#fb_em').value.trim(),pw=$('#fb_pw').value;if(!em||!pw){toast('Escribe tu correo y contraseña',1);return}
   firebase.auth().signInWithEmailAndPassword(em,pw).catch(e=>{const c=e&&e.code||'';toast(c.includes('too-many')?'Demasiados intentos. Espera unos minutos.':c.includes('network')?'Sin conexión a internet':'Correo o contraseña incorrectos',1)})}
@@ -671,7 +727,8 @@ async function addStaff(){const name=$('#st_name').value.trim(),em=$('#st_em').v
     try{await sec.auth().signOut()}catch(e){}
     const role=$('#st_role').value||'recepcion';if(role==='admin'&&nAdm()>=MAXADM){toast(`Ya hay ${MAXADM} personas en Administración.`,1);return}await db.doc('staff/'+em).set({name,role,created:new Date().toISOString()});logAct('Personal dado de alta',`${name} · ${em}`);
     toast(nuevo?`${name} puede entrar con ${em} y la contraseña inicial`:`${name} ya tenía cuenta; ahora tiene acceso`);}catch(e){toast('No se pudo dar de alta: '+((e&&e.code)||'error'),1)}}
-document.addEventListener('input',e=>{if(e.target.id==='rq'){S.q=e.target.value;drawResTable()}if(e.target.id==='aq'){S.aq=e.target.value;const p=e.target.selectionStart;render();const n=$('#aq');if(n){n.focus();try{n.setSelectionRange(p,p)}catch(x){}}}});
+document.addEventListener('focusin',e=>{const t=e.target;S.fk=t&&t.dataset&&t.dataset.pk?`[data-pk="${t.dataset.pk}"]`:t&&t.dataset&&t.dataset.wkf?`[data-wkf="${t.dataset.wkf}"]`:null});
+document.addEventListener('input',e=>{if(e.target.id==='y_usd'||e.target.id==='y_fx'){const a=(parseFloat($('#y_usd').value)||0)*(parseFloat($('#y_fx').value)||0);$('#y_amt').value=a?a.toFixed(2):''}if(e.target.id==='rq'){S.q=e.target.value;drawResTable()}if(e.target.id==='aq'){S.aq=e.target.value;const p=e.target.selectionStart;render();const n=$('#aq');if(n){n.focus();try{n.setSelectionRange(p,p)}catch(x){}}}});
 $('#gs').addEventListener('keydown',e=>{if(e.key==='Enter'){S.q=e.target.value;S.fs='all';if(route()==='reservas')render();else location.hash='#reservas'}});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(!$('#cf').hidden)$('#cf').hidden=true;else if(!$('#ov').hidden)closeM()}});
 window.addEventListener('hashchange',()=>{render();scrollTo(0,0)});
@@ -679,7 +736,7 @@ window.addEventListener('hashchange',()=>{render();scrollTo(0,0)});
 (async()=>{
   if(FB&&FB.apiKey&&window.firebase){S.mode='fb';ADM=false;firebase.initializeApp(FB);const fs=firebase.firestore();try{fs.enablePersistence({synchronizeTabs:true}).catch(()=>{})}catch(e){}
     firebase.auth().onAuthStateChanged(async u=>{UNS.forEach(f=>{try{f()}catch(e){}});UNS=[];logSub=null;db=null;lastH=lastO='';
-      Object.assign(S,{role:'',user:u,noAccess:false,cfg:null,rooms:[],res:[],log:[],staff:[],note:''});closeM();
+      Object.assign(S,{role:'',user:u,noAccess:false,cfg:null,rooms:[],res:[],log:[],staff:[],park:[],exp:[],week:[],note:''});closeM();
       if(!u){ADM=false;S.ready=true;render();return}
       S.ready=false;render();const em=(u.email||'').toLowerCase();ADM=ADMINS.includes(em);S.uname=em;
       if(!ADM){try{const sd=await fs.doc('staff/'+em).get();if(!sd.exists){S.noAccess=true;S.ready=true;render();return}S.uname=(sd.data().name||em);S.role=sd.data().role||'recepcion';if(S.role==='admin')ADM=true}catch(e){S.noAccess=true;S.ready=true;render();return}}
