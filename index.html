@@ -312,7 +312,7 @@ function subLog(){if(!db||!ADM||logSub)return;try{logSub=db.collection('log').or
   if(S.mode==='fb')UNS.push(db.collection('staff').onSnapshot(s=>{S.staff=s.docs.map(d=>Object.assign({},d.data(),{id:d.id}));if(route()==='config')render()},()=>{}))}
 function subscribe(){
   const got={};let H=null,O=null;const t=setTimeout(()=>{if(!S.ready){S.note='Aún no se puede conectar con la base de datos. Revisa tu conexión.';render()}},10000);
-  const ok=k=>{got[k]=1;if(got.c&&got.o&&got.r&&got.v&&!S.ready){S.ready=true;clearTimeout(t)}render()};
+  const ok=k=>{got[k]=1;if(got.c&&got.o&&got.r&&got.v&&!S.ready){S.ready=true;clearTimeout(t);setTimeout(autoClose,2500)}render()};
   const er=e=>{clearTimeout(t);S.note='Error de base de datos: '+((e&&e.code)||'desconocido');S.ready=true;render()};
   const mc=()=>{S.cfg=H?Object.assign({},H,O&&O.bdate?O:{}):null};
   UNS.push(db.doc('cfg/hotel').onSnapshot(s=>{H=s.exists?Object.assign({},s.data()):null;if(H)lastH=JSON.stringify(cfgSplit(H).h);mc();ok('c')},er));
@@ -378,7 +378,7 @@ V.inicio=()=>{
     const tag=ih&&ih.dep<=b?'Sale hoy':ar&&!ih?'Llega':'';
     return `<button class="key ${cls}${ar&&!ih?' arr':''}" data-room="${esc(x.id)}" aria-label="Habitación ${esc(x.num)}"><span><span class="n">${esc(x.num)}</span><span class="t">${esc(rname(x).replace(/^(Room \d+|Petit) · /,''))}</span></span><span class="g">${esc(g)}</span>${tag?`<span class="tag">${tag}</span>`:''}</button>`}).join('');
   const list=(rows,fn,empty)=>rows.length?rows.map(fn).join(''):`<p class="empty">${empty}</p>`;
-  return `${stale&&ADM?`<div class="note" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between"><span>La fecha de negocio (${D.f(b,{year:'numeric'})}) va ${stale} día(s) atrás de hoy. El cierre automático de las 11 p. m. la mantiene al día; para ponerla al día ahora, sin cargos:</span><button class="btn sm pri" data-act="bdtoday">Poner la fecha de hoy</button></div>`:''}<section class="kpis">${K.map(x=>`<div class="kpi"><span>${x[0]}</span><b>${esc(x[1])}</b><small>${esc(x[2])}</small></div>`).join('')}</section>
+  return `${stale&&ADM?`<div class="note" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between"><span>La fecha de negocio (${D.f(b,{year:'numeric'})}) va ${stale} día(s) atrás de hoy. La app cierra sola los días pendientes al abrirse; si quieres saltarlos sin cargos:</span><button class="btn sm pri" data-act="bdtoday">Poner la fecha de hoy</button></div>`:''}<section class="kpis">${K.map(x=>`<div class="kpi"><span>${x[0]}</span><b>${esc(x[1])}</b><small>${esc(x[2])}</small></div>`).join('')}</section>
   <section class="card"><div class="ch"><h2>Rack de llaves</h2><div class="legend"><span><i style="background:var(--in)"></i>Ocupada</span><span><i style="background:var(--ok)"></i>Vacía limpia</span><span><i style="background:var(--insp)"></i>Inspeccionada</span><span><i style="background:var(--dirty)"></i>Sucia</span><span><i style="background:var(--ooo)"></i>Fuera de servicio</span><span><i style="background:none;outline:2px solid var(--acc)"></i>Llegada asignada</span></div></div>
   ${inv().length?`<div class="keys">${keys}</div>`:'<p class="empty">No hay habitaciones. Agrégalas en Configuración.</p>'}</section>
   <div class="cols3">
@@ -447,6 +447,30 @@ V.auditoria=()=>{
   <button class="btn pri" data-act="audit" ${a.pd.length?'disabled':''}>Ejecutar auditoría y cerrar el día</button></section>
   <section class="card"><h2 style="margin-bottom:8px">Historial de cierres</h2>${(c.audits||[]).length?`<div class="scroll"><table class="stack"><thead><tr><th>Día cerrado</th><th class="r">Hab. cargadas</th><th class="r">Ingreso habitaciones</th><th class="r">Ocupación</th><th class="r">No shows</th></tr></thead><tbody>${c.audits.map(x=>`<tr><td>${D.f(x.d,{weekday:'short',year:'numeric'})}</td><td class="r">${x.hab}</td><td class="r">${m(x.rev)}</td><td class="r">${x.occ}%</td><td class="r">${x.ns}</td></tr>`).join('')}</tbody></table></div>`:'<p class="empty">Aún no hay cierres registrados.</p>'}</section>`;
 };
+/* Cierre automático: si la fecha de negocio quedó atrás del reloj, la app cierra los días pendientes
+   (cargo de noches con impuestos, no shows, habitaciones a sucia) hasta dejarla en el día de hoy. */
+let closing=false;
+async function autoClose(){
+  if(closing||!S.ready||!S.cfg||!window.ArchivoContable)return;
+  if(S.mode==='fb'&&!(ADM||S.role==='recepcion'))return;
+  const target=D.add(todayS(),-1);
+  if(!(S.cfg.bdate&&S.cfg.bdate<=target))return;
+  closing=true;let n=0;
+  try{
+    if(D.diff(S.cfg.bdate,target)>31){const v=todayS();await put('cfg','hotel',Object.assign({},S.cfg,{bdate:v}));logAct('Fecha de negocio ajustada',`Más de un mes sin cierre: se pasó a ${v} sin cargos`);return}
+    while(S.cfg.bdate<=target){
+      const b=S.cfg.bdate;
+      if(S.mode==='fb'&&db.runTransaction){const ok=await db.runTransaction(async tx=>{const ref=db.doc('cfg/ops'),sn=await tx.get(ref),cur=sn.exists&&sn.data().bdate?sn.data().bdate:b;if(cur!==b)return false;tx.set(ref,{bdate:D.add(b,1),audits:(sn.exists&&sn.data().audits)||S.cfg.audits||[]});return true});if(!ok)break}
+      const plan=ArchivoContable.planAudit({cfg:S.cfg,rooms:S.rooms,res:S.res},b,uid);
+      for(const u of plan.updates)await put('res',u.id,u.data);
+      for(const id of plan.dirty){const x=room(id);if(x)await put('rooms',id,Object.assign({},x,{hk:'sucia',hkBy:'Cierre automático',hkAt:new Date().toISOString()}))}
+      await put('cfg','hotel',Object.assign({},S.cfg,{bdate:D.add(b,1),audits:[plan.audit].concat(S.cfg.audits||[]).slice(0,40)}));
+      logAct('Auditoría nocturna',`Cierre automático del ${D.f(b,{year:'numeric'})} · ${plan.audit.hab} hab. · ${plan.audit.ns} no show`+(plan.pendingDep.length?` · ${plan.pendingDep.length} salida(s) sin check-out`:''));n++;
+    }
+  }catch(e){}finally{closing=false}
+  if(n)toast(`Fecha de negocio al día: ${D.f(S.cfg.bdate,{weekday:'long'})}. Se cerraron ${n} día(s) pendientes.`);
+}
+setInterval(autoClose,10*60*1000);document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')setTimeout(autoClose,1500)});
 async function runAudit(){
   const a=auditData(),c=S.cfg,b=a.b;if(a.pd.length){toast('Hay salidas pendientes',1);return}
   let ns=0,hab=0,rev=0;
@@ -745,7 +769,7 @@ window.addEventListener('hashchange',()=>{render();scrollTo(0,0)});
   render();
   for(let i=0;i<2&&!(window.claude&&window.claude.use);i++)await new Promise(r=>setTimeout(r,100));
   try{db=window.claude&&window.claude.use?await window.claude.use('db'):null}catch(e){db=null}
-  if(db){S.mode='db';subscribe()}else{S.mode='local';loadLocal();S.ready=true;render()}
+  if(db){S.mode='db';subscribe()}else{S.mode='local';loadLocal();S.ready=true;render();setTimeout(autoClose,1500)}
 })();
 }
 </script>

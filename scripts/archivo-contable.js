@@ -53,6 +53,9 @@ const newId = () => Date.now().toString(36) + crypto.randomBytes(3).toString('he
       b = date;
     }
     while (b <= date) {
+      // Si una tablet ya cerró este día, no se vuelve a cerrar.
+      const won = await db.runTransaction(async tx => { const ref = db.doc('cfg/ops'), sn = await tx.get(ref); const cur = sn.exists && sn.data().bdate ? sn.data().bdate : (data.cfg.bdate || b); if (cur !== b) return false; tx.set(ref, { bdate: addDays(b, 1), audits: (sn.exists && sn.data().audits) || data.cfg.audits || [] }); return true; });
+      if (!won) { data = await load(); if (!data.cfg.bdate || data.cfg.bdate <= b) break; b = data.cfg.bdate; continue; }
       const plan = planAudit(data, b, newId);
       const batch = db.batch();
       plan.updates.forEach(u => { const body = Object.assign({}, u.data); delete body.id; batch.set(db.doc('res/' + u.id), body); });
