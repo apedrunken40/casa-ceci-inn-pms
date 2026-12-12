@@ -35,6 +35,7 @@
 --in:light-dark(#1d4e89,#2d64a8);--cf:light-dark(#6b9be0,#4f7fc2);--out:light-dark(#c3ccd8,#3a4658);--bad:light-dark(#c92a2a,#ff6b6b)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Archivo,system-ui,sans-serif;font-variant-numeric:tabular-nums;overflow-x:clip}
 button,input,select,textarea{font:inherit;color:inherit}
 h1,h2,h3{margin:0;line-height:1.15;text-wrap:balance}
@@ -592,6 +593,7 @@ function formV(v,r){
    <label>Adultos<input type="number" id="f_ad" min="1" max="10" value="${esc(v.ad)}"></label><label>Niños<input type="number" id="f_ch" min="0" max="10" value="${esc(v.ch)}"></label><label>Origen<select id="f_src">${SRC.map(s=>opt(s,s,v.src)).join('')}</select></label>
    <label>Tipo de habitación<select id="f_type">${c.types.map(t=>opt(t.code,t.code+' · '+t.name,v.type)).join('')}</select></label><label>Habitación<select id="f_room"></select></label><label>Precio por noche${v.inclRate?" (con impuestos, de Cloudbeds)":ADM?"":" (fijado por admin)"}<input type="number" id="f_rate" min="0" step="0.01" value="${esc(v.rate??'')}"></label>
   </div><label class="full">Notas y solicitudes especiales<textarea id="f_notes" rows="2">${esc(v.notes)}</textarea></label></fieldset>
+  ${v.cb?`<p class="mu" style="font-size:13px;margin:0 0 10px">Importada de Cloudbeds (${esc(v.cb.num)}).</p>`:`<div class="warn" id="f_cbw"${needCb(v)?'':' hidden'} style="margin:0 0 12px"><label class="ck" style="color:var(--ink);font-weight:600"><input type="checkbox" id="f_cbk"${v.cbBlocked?' checked':''}>Ya bloqueé esta habitación y fechas en Cloudbeds</label><small class="mu" style="display:block;margin-top:4px">Para que Booking, Expedia y Airbnb no la vendan. Primero revisa en Cloudbeds que siga libre.${v.cbBy?` Confirmado por ${esc(v.cbBy)} · ${esc(hhmm(v.cbAt))}`:''}</small></div>`}
   <div class="est" id="f_est"></div><div class="mf">${bt.join('')}</div>`;
 }
 function bindForm(v,r){
@@ -605,10 +607,14 @@ function bindForm(v,r){
   rooms();est();
   const setP=()=>{v.inclRate=false;$('#f_rate').value=priceOf($('#f_room').value,$('#f_type').value);est()};
   $('#f_type').onchange=()=>{rooms();setP()};$('#f_room').onchange=setP;$('#f_room').addEventListener('change',est);
-  const dc=()=>{const a=$('#f_arr').value;if(a&&$('#f_dep').value<=a)$('#f_dep').value=D.add(a,1);rooms();est()};
+  const unck=()=>{const k=$('#f_cbk');if(k)k.checked=false};
+  const dc=()=>{const a=$('#f_arr').value;if(a&&$('#f_dep').value<=a)$('#f_dep').value=D.add(a,1);unck();rooms();est()};
+  $('#f_room').addEventListener('change',unck);$('#f_src').onchange=()=>{const w=$('#f_cbw');if(w)w.hidden=!DIRECT.includes($('#f_src').value)};
   $('#f_arr').onchange=dc;$('#f_dep').onchange=dc;$('#f_rate').oninput=est;$('#f_ad').oninput=est;$('#f_ch').oninput=est;
 }
 const r0=()=>M.id?S.res.find(x=>x.id===M.id):null;
+const DIRECT=['Recepción','Walk-in','Teléfono','Directo','Agencia','Corporativo'];
+const needCb=o=>!o.cb&&DIRECT.includes(o.src);
 function readForm(){
   const g=id=>($(id).value||'').trim(),name=g('#f_name');
   if(!name){toast('Escribe el nombre del huésped',1);$('#f_name').focus();return null}
@@ -622,6 +628,10 @@ function readForm(){
 function saveForm(){
   const r=M.id?S.res.find(x=>x.id===M.id):null,f=readForm();if(!f)return null;
   const o=Object.assign({},r||{id:confNo(),status:'conf',folio:[],created:new Date().toISOString(),createdD:B(),by:S.uname||''},f);
+  const ck=$('#f_cbk'),changed=!r||r.arr!==o.arr||r.dep!==o.dep||r.room!==o.room;
+  if(needCb(o)&&(o.status==='conf'||o.status==='in')){
+    if(!ck||!ck.checked){toast('Primero bloquea la habitación y fechas en Cloudbeds, y marca la casilla',1);const w=$('#f_cbw');if(w){w.hidden=false;w.scrollIntoView({block:'center'})}return null}
+    if(changed||!r.cbBlocked){o.cbBlocked=true;o.cbBy=S.uname||'';o.cbAt=new Date().toISOString();setTimeout(()=>logAct('Bloqueo en Cloudbeds',`${o.guest.name} · hab. ${rnum(o)} · ${D.f(o.arr)} – ${D.f(o.dep)}`),0)}}
   if(o.room&&conflict(o.room,o.arr,o.dep,o.id)){toast(`La habitación ${room(o.room).num} ya está ocupada en esas fechas`,1);return null}
   if(r&&r.status==='in'&&r.room&&r.room!==o.room){if(!o.room){toast('Un huésped en casa debe tener habitación',1);return null}const old=room(r.room);if(old)put('rooms',old.id,Object.assign({},old,{hk:'sucia'}))}
   put('res',o.id,o);M.id=o.id;return o;
@@ -737,7 +747,7 @@ document.addEventListener('click',e=>{
   else if(a==='save'){const isNew=!M.id,o=saveForm();if(o){logAct(isNew?'Reserva creada':'Reserva modificada',`${o.id} · ${o.guest.name} · ${D.f(o.arr)} – ${D.f(o.dep)} · hab. ${rnum(o)} · ${m(o.rate)}/noche`);toast(isNew?`Reserva ${o.id} creada para ${o.guest.name}`:'Cambios guardados');drawModal()}}
   else if(a==='checkin')doCheckin();
   else if(a==='checkout')doCheckout(M.id);
-  else if(a==='cancel'){const r=S.res.find(x=>x.id===M.id);ask('Cancelar reserva '+r.id,`Se cancelará la reserva de ${r.guest.name} y se liberará la habitación.`,'Cancelar reserva',()=>{put('res',r.id,Object.assign({},r,{status:'cxl',room:'',cxlD:B()}));toast('Reserva cancelada');logAct('Reserva cancelada',`${r.id} · ${r.guest.name}`);drawModal()})}
+  else if(a==='cancel'){const r=S.res.find(x=>x.id===M.id);ask('Cancelar reserva '+r.id,`Se cancelará la reserva de ${r.guest.name} y se liberará la habitación.${needCb(r)?' Recuerda liberarla también en Cloudbeds.':r.cb?' Cancélala también en Cloudbeds.':''}`,'Cancelar reserva',()=>{put('res',r.id,Object.assign({},r,{status:'cxl',room:'',cxlD:B()}));toast('Reserva cancelada');logAct('Reserva cancelada',`${r.id} · ${r.guest.name}`);drawModal()})}
   else if(a==='reinstate'){const r=S.res.find(x=>x.id===M.id);if(r.dep<=B()){toast('Cambia primero las fechas: la salida ya pasó',1);return}put('res',r.id,Object.assign({},r,{status:'conf',room:r.room&&conflict(r.room,r.arr,r.dep,r.id)?'':r.room}));toast('Reserva reactivada');logAct('Reserva reactivada',`${r.id} · ${r.guest.name}`);drawModal()}
   else if(a==='charge'){const amt=parseFloat($('#p_amt').value),dept=$('#p_dept').value,desc=$('#p_desc').value.trim()||DEPT[dept],tx=$('#p_tax').checked,iva=+S.cfg.iva||0;
     if(!(amt>0)){toast('Escribe un importe mayor a cero',1);return}
