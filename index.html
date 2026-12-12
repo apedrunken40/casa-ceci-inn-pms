@@ -274,6 +274,7 @@ const conflict=(rid,arr,dep,ex)=>S.res.some(x=>x.id!==ex&&x.room===rid&&(x.statu
 const opt=(v,l,sel)=>`<option value="${esc(v)}"${String(v)===String(sel)?' selected':''}>${esc(l)}</option>`;
 const fld=(id,l,v,t)=>`<label>${l}<input id="${id}" type="${t||'text'}" value="${esc(v)}"></label>`;
 const incl=c=>c.incl===true;
+const cfgFor=(r,c)=>r&&r.inclRate?Object.assign({},c,{incl:true}):c;
 function splitRoom(P,c){P=+P||0;const iva=+c.iva||0,ish=+c.ish||0,d=Math.min(+c.dsa||0,P);
   if(!incl(c))return {base:r2(P),iva:r2(P*iva/100),ish:r2(P*ish/100),dsa:r2(+c.dsa||0),total:r2(P*(1+(iva+ish)/100)+(+c.dsa||0))};
   const base=r2((P-d)/(1+(iva+ish)/100)),vi=r2(base*iva/100),vs=r2(P-d-base-vi);return {base,iva:vi,ish:vs,dsa:r2(d),total:r2(P)}}
@@ -403,7 +404,7 @@ V.rack=()=>{
   <p class="mu" style="font-size:13px;margin:10px 0 0">Toca una celda vacía para reservar esa habitación desde ese día; toca una barra para abrir la reserva.</p></section>`;
 };
 
-V.reservas=()=>`<section class="card"><div class="ch"><h2>Reservas</h2><div class="flt"><input id="rq" type="search" placeholder="Nombre, reserva, correo, habitación" value="${esc(S.q)}" aria-label="Buscar"><select id="rf" aria-label="Estado">${[['act','Activas'],['conf','Confirmadas'],['in','En casa'],['out','Salidas'],['cxl','Canceladas'],['ns','No show'],['all','Todas']].map(o=>opt(o[0],o[1],S.fs)).join('')}</select><button class="btn pri" data-act="new">+ Nueva</button></div></div>${db&&!S.hist?`<p class="mu" style="margin:0 0 8px;font-size:13px">Se muestran las reservas con salida desde el ${D.f(resCut(),{year:'numeric'})}. <button class="btn sm" data-act="hist">Buscar también en reservas anteriores</button></p>`:''}<div class="scroll"><table class="stack"><thead><tr><th>Reserva</th><th>Huésped</th><th>Llegada</th><th>Salida</th><th class="r">Noches</th><th>Hab.</th><th>Origen</th><th class="r">Tarifa</th><th>Estado</th><th class="r">Saldo</th></tr></thead><tbody id="rtb"></tbody></table></div></section>`;
+V.reservas=()=>`<section class="card"><div class="ch"><h2>Reservas</h2><div class="flt"><input id="rq" type="search" placeholder="Nombre, reserva, correo, habitación" value="${esc(S.q)}" aria-label="Buscar"><select id="rf" aria-label="Estado">${[['act','Activas'],['conf','Confirmadas'],['in','En casa'],['out','Salidas'],['cxl','Canceladas'],['ns','No show'],['all','Todas']].map(o=>opt(o[0],o[1],S.fs)).join('')}</select><button class="btn" data-act="cbimp">Importar de Cloudbeds</button><input type="file" id="cbfile" accept=".xlsx,.xls,.csv" hidden><button class="btn pri" data-act="new">+ Nueva</button></div></div>${db&&!S.hist?`<p class="mu" style="margin:0 0 8px;font-size:13px">Se muestran las reservas con salida desde el ${D.f(resCut(),{year:'numeric'})}. <button class="btn sm" data-act="hist">Buscar también en reservas anteriores</button></p>`:''}<div class="scroll"><table class="stack"><thead><tr><th>Reserva</th><th>Huésped</th><th>Llegada</th><th>Salida</th><th class="r">Noches</th><th>Hab.</th><th>Origen</th><th class="r">Tarifa</th><th>Estado</th><th class="r">Saldo</th></tr></thead><tbody id="rtb"></tbody></table></div></section>`;
 function drawResTable(){
   const q=S.q.trim().toLowerCase(),f=S.fs;
   const rows=S.res.filter(r=>(f==='all'||(f==='act'?(r.status==='conf'||r.status==='in'):r.status===f))&&(!q||[r.id,r.guest.name,r.guest.email,r.guest.phone,rnum(r),r.guest.company].join(' ').toLowerCase().includes(q))).sort((a,c)=>a.arr.localeCompare(c.arr));
@@ -436,7 +437,7 @@ V.ama=()=>{
 function auditData(){const b=B(),inh=S.res.filter(r=>r.status==='in');
   return {b,pa:S.res.filter(r=>r.status==='conf'&&r.arr<=b),pd:inh.filter(r=>r.dep<=b),post:inh.filter(r=>!(r.folio||[]).some(l=>l.auto&&l.d===b)),inh}}
 V.auditoria=()=>{
-  const a=auditData(),c=S.cfg,tot=a.post.reduce((s,r)=>s+splitRoom(r.rate,c).total,0);
+  const a=auditData(),c=S.cfg,tot=a.post.reduce((s,r)=>s+splitRoom(r.rate,cfgFor(r,c)).total,0);
   return `<section class="card"><div class="ch"><h2>Cierre del día ${D.f(a.b,{weekday:'long',year:'numeric'})}</h2></div>
   <p class="mu" style="margin-top:0">Se ejecuta <b>automáticamente todos los días a las 11:00 p. m.</b> junto con el envío del archivo contable; también puedes hacerla aquí al cerrar recepción. La auditoría nocturna carga la noche de habitación con impuestos a cada huésped en casa, marca como no show las llegadas que no se presentaron, pasa a "sucia" las habitaciones ocupadas y avanza la fecha de negocio un día.</p>
   <div class="cols3" style="margin:14px 0">
@@ -476,7 +477,7 @@ async function runAudit(){
   let ns=0,hab=0,rev=0;
   for(const r of a.pa){await put('res',r.id,Object.assign({},r,{status:'ns'}));ns++}
   for(const r of a.post){const f=(r.folio||[]).slice(),num=rnum(r);
-    const sp=splitRoom(r.rate,c);
+    const sp=splitRoom(r.rate,cfgFor(r,c));
     f.push(line('HAB',`Habitación ${num} · noche del ${D.f(b)}`,sp.base,b,'c',{auto:1}));
     if(sp.iva)f.push(line('IVA',`IVA ${c.iva}% hospedaje`,sp.iva,b,'c',{auto:1}));
     if(sp.ish)f.push(line('ISH',`ISH ${c.ish}% hospedaje`,sp.ish,b,'c',{auto:1}));
@@ -589,7 +590,7 @@ function formV(v,r){
   <fieldset${lock?' disabled':''}><legend>Estancia</legend><div class="g3">
    <label>Llegada<input type="date" id="f_arr" value="${esc(v.arr)}"${inh?' disabled':''}></label><label>Salida<input type="date" id="f_dep" value="${esc(v.dep)}"></label><label>Noches<output id="f_n"></output></label>
    <label>Adultos<input type="number" id="f_ad" min="1" max="10" value="${esc(v.ad)}"></label><label>Niños<input type="number" id="f_ch" min="0" max="10" value="${esc(v.ch)}"></label><label>Origen<select id="f_src">${SRC.map(s=>opt(s,s,v.src)).join('')}</select></label>
-   <label>Tipo de habitación<select id="f_type">${c.types.map(t=>opt(t.code,t.code+' · '+t.name,v.type)).join('')}</select></label><label>Habitación<select id="f_room"></select></label><label>Precio por noche${ADM?"":" (fijado por admin)"}<input type="number" id="f_rate" min="0" step="0.01" value="${esc(v.rate??'')}"></label>
+   <label>Tipo de habitación<select id="f_type">${c.types.map(t=>opt(t.code,t.code+' · '+t.name,v.type)).join('')}</select></label><label>Habitación<select id="f_room"></select></label><label>Precio por noche${v.inclRate?" (con impuestos, de Cloudbeds)":ADM?"":" (fijado por admin)"}<input type="number" id="f_rate" min="0" step="0.01" value="${esc(v.rate??'')}"></label>
   </div><label class="full">Notas y solicitudes especiales<textarea id="f_notes" rows="2">${esc(v.notes)}</textarea></label></fieldset>
   <div class="est" id="f_est"></div><div class="mf">${bt.join('')}</div>`;
 }
@@ -599,14 +600,15 @@ function bindForm(v,r){
   const rooms=()=>{const a=$('#f_arr').value,d=$('#f_dep').value,ty=$('#f_type').value,sel=$('#f_room').value||(ty===v.type?v.room:'')||'';
     $('#f_room').innerHTML='<option value="">Sin asignar</option>'+inv().filter(x=>x.type===ty).sort(cmpRoom).map(x=>{const busy=a&&d&&a<d&&conflict(x.id,a,d,r&&r.id),dis=busy||x.hk==='fuera';
       return `<option value="${esc(x.id)}"${dis?' disabled':''}${x.id===sel&&!dis?' selected':''}>${esc(x.num)} · ${esc(rname(x).replace(/^Room \d+ · /,''))} · ${rcap(x)} pers. · ${m(priceOf(x.id,ty))} · ${HK[x.hk]}${busy?' · ocupada':''}</option>`}).join('')};
-  const est=()=>{const a=$('#f_arr').value,d=$('#f_dep').value,n=a&&d?Math.max(0,D.diff(a,d)):0,rt=+$('#f_rate').value||0,sp=splitRoom(rt,c),t=T();
-    $('#f_n').textContent=n;$('#f_est').innerHTML=`<span>${n} noches × ${m(sp.total)}<b>${m(n*sp.total)}</b></span><span>${incl(c)?'Incluye':'Más'} IVA ${esc(c.iva)}% + ISH ${esc(c.ish)}%${sp.dsa?' + saneamiento':''}<b>${m(n*(sp.iva+sp.ish+sp.dsa))}</b></span><span>Hospedaje sin impuestos<b>${m(n*sp.base)}</b></span>${(()=>{const rr=room($('#f_room').value),cp=rr?rcap(rr):(t?+t.cap:0);return cp&&(+$('#f_ad').value+ +$('#f_ch').value)>cp?`<span style="color:var(--bad)">Excede la capacidad de ${cp} personas${rr?' de la '+esc(rr.num):''}</span>`:''})()}`};
+  const est=()=>{const a=$('#f_arr').value,d=$('#f_dep').value,n=a&&d?Math.max(0,D.diff(a,d)):0,rt=+$('#f_rate').value||0,sp=splitRoom(rt,cfgFor(v,c)),t=T();
+    $('#f_n').textContent=n;$('#f_est').innerHTML=`<span>${n} noches × ${m(sp.total)}<b>${m(n*sp.total)}</b></span><span>${incl(cfgFor(v,c))?'Incluye':'Más'} IVA ${esc(c.iva)}% + ISH ${esc(c.ish)}%${sp.dsa?' + saneamiento':''}<b>${m(n*(sp.iva+sp.ish+sp.dsa))}</b></span><span>Hospedaje sin impuestos<b>${m(n*sp.base)}</b></span>${(()=>{const rr=room($('#f_room').value),cp=rr?rcap(rr):(t?+t.cap:0);return cp&&(+$('#f_ad').value+ +$('#f_ch').value)>cp?`<span style="color:var(--bad)">Excede la capacidad de ${cp} personas${rr?' de la '+esc(rr.num):''}</span>`:''})()}`};
   rooms();est();
-  const setP=()=>{$('#f_rate').value=priceOf($('#f_room').value,$('#f_type').value);est()};
+  const setP=()=>{v.inclRate=false;$('#f_rate').value=priceOf($('#f_room').value,$('#f_type').value);est()};
   $('#f_type').onchange=()=>{rooms();setP()};$('#f_room').onchange=setP;$('#f_room').addEventListener('change',est);
   const dc=()=>{const a=$('#f_arr').value;if(a&&$('#f_dep').value<=a)$('#f_dep').value=D.add(a,1);rooms();est()};
   $('#f_arr').onchange=dc;$('#f_dep').onchange=dc;$('#f_rate').oninput=est;$('#f_ad').oninput=est;$('#f_ch').oninput=est;
 }
+const r0=()=>M.id?S.res.find(x=>x.id===M.id):null;
 function readForm(){
   const g=id=>($(id).value||'').trim(),name=g('#f_name');
   if(!name){toast('Escribe el nombre del huésped',1);$('#f_name').focus();return null}
@@ -614,7 +616,8 @@ function readForm(){
   const rate=parseFloat(g('#f_rate'));if(!(rate>=0)){toast('Escribe una tarifa válida',1);return null}
   const fac=$('#f_fac').checked,fis=fac?{rfc:g('#f_rfc').toUpperCase(),rs:g('#f_rs'),cp:g('#f_cp'),reg:g('#f_reg'),uso:g('#f_uso'),email:g('#f_fem')}:null;
   if(fac&&(!/^[A-ZÑ&]{3,4}\d{6}[A-Z0-9]{3}$/.test(fis.rfc)||!fis.rs||!/^\d{5}$/.test(fis.cp))){toast('Revisa los datos de factura: RFC válido, razón social y código postal de 5 dígitos',1);return null}
-  return {fac,fis,guest:{name,email:g('#f_email'),phone:g('#f_phone'),doc:g('#f_doc'),country:g('#f_country'),company:g('#f_company')},arr,dep,ad:Math.max(1,parseInt(g('#f_ad'))||1),ch:Math.max(0,parseInt(g('#f_ch'))||0),type:g('#f_type'),room:g('#f_room'),rate:r2(rate),src:g('#f_src'),notes:g('#f_notes')};
+  const inclRate=!!(r0()&&r0().inclRate&&r0().rate===r2(rate)&&r0().room===g('#f_room'));
+  return {inclRate,fac,fis,guest:{name,email:g('#f_email'),phone:g('#f_phone'),doc:g('#f_doc'),country:g('#f_country'),company:g('#f_company')},arr,dep,ad:Math.max(1,parseInt(g('#f_ad'))||1),ch:Math.max(0,parseInt(g('#f_ch'))||0),type:g('#f_type'),room:g('#f_room'),rate:r2(rate),src:g('#f_src'),notes:g('#f_notes')};
 }
 function saveForm(){
   const r=M.id?S.res.find(x=>x.id===M.id):null,f=readForm();if(!f)return null;
@@ -633,15 +636,57 @@ function doCheckin(){
 }
 function doCheckout(id){
   const r=S.res.find(x=>x.id===id);if(!r||r.status!=='in')return;const bl=bal(r);
-  if(Math.abs(bl)>0.005){openRes(id,'folio');toast(bl>0?`Saldo pendiente de ${m(bl)}: registra el pago antes de la salida`:`Saldo a favor de ${m(-bl)}: registra la devolución antes de la salida`,1);return}
+  if(Math.abs(bl)>0.05){openRes(id,'folio');toast(bl>0?`Saldo pendiente de ${m(bl)}: registra el pago antes de la salida`:`Saldo a favor de ${m(-bl)}: registra la devolución antes de la salida`,1);return}
   const b=B();put('res',id,Object.assign({},r,{status:'out',dep:r.dep>b?b:r.dep,cout:new Date().toISOString()}));
   const x=room(r.room);if(x)put('rooms',x.id,Object.assign({},x,{hk:'sucia',hkBy:S.uname||'',hkAt:new Date().toISOString()}));
   toast(`Check-out de ${r.guest.name}. Habitación ${x?x.num:''} enviada a limpieza`);logAct('Check-out',`${r.guest.name} · hab. ${x?x.num:''} · total ${m(sumK(r,'c'))}`);if(!$('#ov').hidden)drawModal();
 }
+/* ---------- Importar reservas desde el Excel de Cloudbeds ---------- */
+const CBH={name:['nombre','name','huésped','guest'],email:['correo electrónico','email','correo'],phone:['teléfono','phone','telefono'],num:['número de la reserva','reservation number','número de reserva','reserva'],
+  arr:['fecha de llegada','check-in','llegada','arrival'],dep:['salida','check-out','fecha de salida','departure'],ad:['adultos','adults'],ch:['niños','children'],st:['estado','status'],
+  room:['categoría de habitación','tipo de habitación','habitación','room type','room'],total:['total general','grand total','total'],paid:['monto pagado','amount paid','pagado'],src:['fuente','source','origen']};
+function cbDate(v){if(v instanceof Date)return `${v.getFullYear()}-${String(v.getMonth()+1).padStart(2,'0')}-${String(v.getDate()).padStart(2,'0')}`;
+  const t=String(v||'').trim();let m=t.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);if(m)return `${m[3]}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`;m=t.match(/^(\d{4})-(\d{2})-(\d{2})/);return m?m[0]:''}
+function cbRoom(n){const t=String(n||'').trim(),l=t.toLowerCase();let m=l.match(/room\s*(\d+)/)||l.match(/^(\d+)\b/)||l.match(/habitaci[oó]n\s*(\d+)/);
+  if(m&&room(m[1]))return m[1];if(l.includes('san jos'))return '1';if(l.includes('miraflores'))return '2';if(l.includes('studio')||l.includes('galer'))return '11';if(l.includes('petit'))return 'Petit';
+  const x=S.rooms.find(y=>!y.area&&y.name&&y.name.toLowerCase().replace(/\s+/g,' ').startsWith(l));return x?x.id:''}
+function cbStatus(v){const l=String(v||'').toLowerCase();if(l.includes('cancel'))return 'cxl';if(l.includes('no show')||l.includes('no-show'))return 'ns';if(l.includes('out'))return 'out';if(l.includes('hosped')||l.includes('in-house')||l.includes('checked in')||l.includes('en casa'))return 'in';return 'conf'}
+function cbSrc(v){const l=String(v||'').toLowerCase();if(l.includes('booking'))return 'Booking.com';if(l.includes('expedia'))return 'Expedia';if(l.includes('airbnb'))return 'Airbnb';if(l.includes('sin reserva'))return 'Walk-in';if(l.includes('tel'))return 'Teléfono';if(l.includes('agencia'))return 'Agencia';if(l.includes('web')||l.includes('motor')||l.includes('correo'))return 'Directo';return 'Recepción'}
+function rateFromTotal(T,c){T=+T||0;if(incl(c))return r2(T);const d=Math.min(+c.dsa||0,T);return r2((T-d)/(1+((+c.iva||0)+(+c.ish||0))/100))}
+async function cbParse(file){await loadXLSX();const wb=XLSX.read(await file.arrayBuffer(),{cellDates:true});const rows=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,raw:true,defval:''});
+  const hdr=(rows[0]||[]).map(h=>String(h).trim().toLowerCase()),col={};Object.keys(CBH).forEach(k=>{col[k]=hdr.findIndex(h=>CBH[k].includes(h))});
+  if(col.num<0||col.arr<0||col.dep<0||col.room<0)throw new Error('No reconozco el archivo: faltan columnas de número de reserva, llegada, salida o habitación.');
+  const g=(r,k)=>col[k]>=0?r[col[k]]:'',c=S.cfg,b=B(),plan=[];
+  rows.slice(1).forEach(r=>{const num=String(g(r,'num')).trim();if(!num)return;const arr=cbDate(g(r,'arr')),dep=cbDate(g(r,'dep'));if(!arr||!dep||dep<=arr)return;
+    const st=cbStatus(g(r,'st')),names=String(g(r,'room')).split(',').map(x=>x.trim()).filter(Boolean),n=Math.max(1,names.length),nights=D.diff(arr,dep);
+    const total=+g(r,'total')||0,paid=+g(r,'paid')||0;
+    names.forEach((rn,i)=>{const id='CB'+num+(n>1?'-'+(i+1):''),rid=cbRoom(rn),ex=S.res.find(x=>x.id===id);
+      const T=nights?total/n/nights:0,o={guest:{name:String(g(r,'name')).trim()||'Sin nombre',email:String(g(r,'email')).trim(),phone:String(g(r,'phone')).trim(),doc:'',country:'',company:''},
+        arr,dep,ad:Math.max(1,+g(r,'ad')||1),ch:+g(r,'ch')||0,type:(room(rid)||{}).type||'',room:rid,rate:r2(T),inclRate:true,src:cbSrc(g(r,'src')),status:st,notes:'',
+        cb:{num,room:rn,total:r2(total/n),paid:r2(paid/n),status:String(g(r,'st'))}};
+      let act='nueva',why='';
+      if(ex){if(ex.status!=='conf'){act='sin cambios';why=st!==ex.status&&st!=='cxl'?'ya se opera en la app':''}
+        else if(ex.arr===arr&&ex.dep===dep&&ex.room===rid&&ex.status===st&&ex.rate===o.rate)act='sin cambios';else act='actualizar'}
+      if(act!=='sin cambios'&&rid&&(st==='conf'||st==='in')&&S.res.some(x=>x.id!==id&&x.room===rid&&(x.status==='conf'||x.status==='in')&&x.arr<dep&&arr<x.dep&&!x.id.startsWith('CB'+num))){o.room='';why='habitación ocupada en la app: queda sin asignar'}
+      if(!rid&&act!=='sin cambios')why=why||`no encontré la habitación "${rn}"`;
+      plan.push({id,o,ex,act,why,nights})})});
+  return plan}
+function cbPreview(plan){S.cbplan=plan;const cnt=k=>plan.filter(p=>p.act===k).length;
+  $('#mdc').innerHTML=`<div class="mh"><div><h2>Importar de Cloudbeds</h2><p class="mu" style="margin:4px 0 0">${plan.length} reservas en el archivo · <b>${cnt('nueva')}</b> nuevas · <b>${cnt('actualizar')}</b> a actualizar · ${cnt('sin cambios')} sin cambios</p></div><button class="x" data-act="close" aria-label="Cerrar">×</button></div>
+  <div class="mb"><div class="scroll" style="max-height:52vh;overflow:auto"><table class="stack"><thead><tr><th>Reserva</th><th>Huésped</th><th>Llegada</th><th>Salida</th><th>Hab.</th><th>Canal</th><th>Estado</th><th class="r">Total</th><th>Acción</th></tr></thead><tbody>
+  ${plan.map(p=>`<tr${p.act==='sin cambios'?' style="opacity:.55"':''}><td>${esc(p.o.cb.num)}</td><td>${esc(p.o.guest.name)}</td><td>${D.f(p.o.arr)}</td><td>${D.f(p.o.dep)}</td><td>${p.o.room?esc(room(p.o.room).num):'<span style="color:var(--bad)">—</span>'}</td><td>${esc(p.o.src)}</td><td><span class="pill s-${p.o.status}">${ST[p.o.status]}</span></td><td class="r">${m(p.o.cb.total)}</td><td><b>${esc(p.act)}</b>${p.why?`<br><small style="color:var(--bad)">${esc(p.why)}</small>`:''}</td></tr>`).join('')}</tbody></table></div>
+  <p class="mu" style="font-size:13px">Las tarifas se calculan para que el total con impuestos sea igual al de Cloudbeds. A los huéspedes que ya están en casa se les cargan las noches anteriores, y lo pagado en Cloudbeds entra al folio como "Pagado en Cloudbeds" para que el saldo cuadre. Esos pagos no van a la Caja porque Cloudbeds no indica la forma de pago. Las reservas que ya se operan en la app no se modifican.</p>
+  <div class="mf"><button class="btn" data-act="close">Cancelar</button><button class="btn pri" data-act="cbdo"${cnt('nueva')+cnt('actualizar')?'':' disabled'}>Importar ${cnt('nueva')+cnt('actualizar')} reservas</button></div></div>`;$('#ov').hidden=false;M={id:null}}
+async function cbApply(){const plan=(S.cbplan||[]).filter(p=>p.act!=='sin cambios'),c=S.cfg,b=B();let n=0;
+  for(const p of plan){const o=Object.assign({},p.ex||{id:p.id,folio:[],created:new Date().toISOString(),createdD:b,by:'Importado de Cloudbeds'},p.o);const f=(p.ex&&p.ex.folio||[]).slice();
+    if(!p.ex&&o.status==='in'){let d=o.arr;const last=b<o.dep?b:o.dep;while(d<last){const sp=splitRoom(o.rate,cfgFor(o,c)),num=o.room?room(o.room).num:'';f.push(line('HAB',`Habitación ${num} · noche del ${D.f(d)}`,sp.base,d,'c',{auto:1}));if(sp.iva)f.push(line('IVA',`IVA ${c.iva}% hospedaje`,sp.iva,d,'c',{auto:1}));if(sp.ish)f.push(line('ISH',`ISH ${c.ish}% hospedaje`,sp.ish,d,'c',{auto:1}));if(sp.dsa)f.push(line('DSA','Derecho de saneamiento ambiental',sp.dsa,d,'c',{auto:1}));d=D.add(d,1)}}
+    if(!p.ex&&(o.status==='in'||o.status==='conf')&&o.cb.paid>0)f.push(line('PAG','Pagado en Cloudbeds',o.cb.paid,o.arr<b?o.arr:b,'p',{meth:'Pagado en Cloudbeds',ant:o.status==='conf'?1:0}));
+    o.folio=f;if(o.status==='cxl'&&!o.cxlD)o.cxlD=b;await put('res',p.id,o);n++}
+  logAct('Importación de Cloudbeds',`${n} reservas importadas o actualizadas`);toast(`${n} reservas importadas de Cloudbeds`);closeM();S.fs='all';render()}
 function folioV(r){
   const open=r.status==='in'||r.status==='conf',bl=bal(r);
   const rows=(r.folio||[]).map(l=>`<tr class="${l.v?'voided':''}"><td>${D.f(l.d)}</td><td>${esc(DEPT[l.dept]||l.dept)}</td><td>${esc(l.desc)}</td><td class="r">${l.k==='c'?m(l.amt):''}</td><td class="r">${l.k==='p'?m(l.amt):''}</td><td>${open&&!l.v&&!l.voidOf?`<button class="btn sm" data-void="${esc(l.id)}">Anular</button>`:''}</td></tr>`).join('');
-  return `<div class="scroll"><table class="stack"><thead><tr><th>Fecha</th><th>Concepto</th><th>Descripción</th><th class="r">Cargo</th><th class="r">Abono</th><th></th></tr></thead><tbody>${rows||'<tr><td colspan="6" class="empty">Folio sin movimientos.</td></tr>'}</tbody></table></div>
+  return `${r.cb?`<p class="mu" style="margin:0 0 8px;font-size:13px">Cloudbeds ${esc(r.cb.num)} · total ${m(r.cb.total)} · pagado ${m(r.cb.paid)} · ${esc(r.cb.status)}</p>`:''}<div class="scroll"><table class="stack"><thead><tr><th>Fecha</th><th>Concepto</th><th>Descripción</th><th class="r">Cargo</th><th class="r">Abono</th><th></th></tr></thead><tbody>${rows||'<tr><td colspan="6" class="empty">Folio sin movimientos.</td></tr>'}</tbody></table></div>
   <div class="tot"><span>Cargos<b>${m(sumK(r,'c'))}</b></span><span>Pagos<b>${m(sumK(r,'p'))}</b></span><span class="due">Saldo<b>${m(bl)}</b></span></div>
   ${open?`<div class="post"><div><b>Cargar a la cuenta</b><div class="row"><label>Concepto<select id="p_dept">${CHG.map(k=>opt(k,DEPT[k],'AYB')).join('')}</select></label><label>Importe<input id="p_amt" type="number" step="0.01" min="0"></label></div><label>Descripción<input id="p_desc" placeholder="p. ej. cena restaurante"></label><label class="ck" style="margin-top:8px"><input type="checkbox" id="p_tax" checked>${incl(S.cfg)?'El importe ya incluye IVA '+esc(S.cfg.iva)+'%':'Agregar IVA '+esc(S.cfg.iva)+'%'}</label><div class="mf" style="margin-top:8px"><button class="btn pri" data-act="charge">Cargar</button></div></div>
   <div><b>Registrar pago</b><div class="row"><label>Forma de pago<select id="y_meth">${PAY.map(p=>opt(p,p,'Efectivo')).join('')}</select></label><label>Importe en pesos<input id="y_amt" type="number" step="0.01" value="${bl>0?bl.toFixed(2):''}"></label></div><div class="row" id="y_usdw" hidden><label>Dólares recibidos (USD)<input id="y_usd" type="number" step="0.01"></label><label>Tipo de cambio<input id="y_fx" type="number" step="0.01" value="${esc(S.cfg.fx||18)}"></label></div><label>Referencia / últimos 4 dígitos<input id="y_ref"></label><p class="mu" style="font-size:13px;margin:6px 0 0">Usa un importe negativo para registrar una devolución.</p><div class="mf" style="margin-top:8px"><button class="btn pri" data-act="pay">Aplicar pago</button></div></div></div>`:'<p class="mu">Folio cerrado.</p>'}
@@ -707,6 +752,8 @@ document.addEventListener('click',e=>{
   else if(a==='copyfolio'){const r=S.res.find(x=>x.id===M.id);navigator.clipboard.writeText(folioText(r)).then(()=>toast('Folio copiado al portapapeles'),()=>toast('No se pudo copiar',1))}
   else if(a==='audit')ask('Cerrar el día '+D.f(B()),'Se cargarán las noches, se marcarán los no show y la fecha de negocio avanzará un día.','Ejecutar auditoría',runAudit);
   else if(a==='create')createHotel();
+  else if(a==='cbimp'){const fi=$('#cbfile');fi.value='';fi.click()}
+  else if(a==='cbdo'){t.disabled=true;cbApply()}
   else if(a==='addexp'){const dd=$('#ex_d').value,desc=$('#ex_desc').value.trim(),mx=r2($('#ex_mxn').value),us=r2($('#ex_usd').value);if(!dd||!desc||(!mx&&!us)){toast('Escribe fecha, descripción y monto',1);return}
     const o={d:dd,prov:$('#ex_p').value.trim(),desc,reg:$('#ex_reg').value,mxn:mx,usd:us,by:S.uname||'',at:new Date().toISOString()};put('exp',uid(),o);logAct('Egreso',`${desc} · ${mx?m(mx):''}${us?' '+us+' USD':''}`);toast('Egreso agregado')}
   else if(a==='contaxls')contaDownload();
@@ -729,6 +776,7 @@ document.addEventListener('change',e=>{const t=e.target;
   else if(t.dataset.oon!==undefined){const x=room(t.dataset.oon);if(x)put('rooms',x.id,Object.assign({},x,{oon:t.value.trim()}))}
   else if(t.dataset.rt!==undefined){const x=room(t.dataset.rt);if(x)put('rooms',x.id,Object.assign({},x,{type:t.value}))}
   else if(t.id==='rf'){S.fs=t.value;drawResTable()}
+  else if(t.id==='cbfile'&&t.files&&t.files[0]){cbParse(t.files[0]).then(cbPreview,e=>toast((e&&e.message)||'No se pudo leer el archivo',1))}
   else if(t.id==='y_meth'){const u=t.value==='Dólares';$('#y_usdw').hidden=!u;$('#y_amt').readOnly=u}
   else if(t.id==='f_fac'){$('#f_fisw').hidden=!t.checked}
   else if(t.dataset.pk!==undefined){const [d,k]=t.dataset.pk.split('|'),val=t.value===''?'':r2(t.value);setTimeout(()=>{const o=JSON.parse(JSON.stringify(S.park.find(p=>p.id===d)||{d,pay:{}}));delete o.id;o.d=d;o.pay=o.pay||{};if(k.startsWith('w:')){const n=k.slice(2);if(val==='')delete o.pay[n];else o.pay[n]=val}else{if(val==='')delete o[k];else o[k]=val}put('park',d,o)},0)}

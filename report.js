@@ -33,7 +33,7 @@
     const night = res.filter(r => (r.status === 'in' || r.status === 'out') && r.arr <= date && date < r.dep);
     const audited = (cfg.audits || []).some(a => a.d === date);
     const pending = res.filter(r => r.status === 'in' && r.arr <= date && date < r.dep && !(r.folio || []).some(l => l.auto && l.d === date));
-    const projected = r2(pending.reduce((s, r) => s + splitBase(r.rate, cfg), 0));
+    const projected = r2(pending.reduce((s, r) => s + splitBase(r.rate, r.inclRate ? Object.assign({}, cfg, { incl: true }) : cfg), 0));
     const roomRev = r2((byDept.HAB || 0) + projected);
     const occ = avail ? Math.round(night.length / avail * 1000) / 10 : 0;
     const adr = night.length ? r2(roomRev / night.length) : 0;
@@ -128,7 +128,7 @@ ${h2('Huéspedes en casa')}${inh.length ? table(['Hab.', 'Huésped', 'Salida', '
     res.filter(r => r.status === 'in').forEach(r => {
       if (r.dep <= date) { pendingDep.push(r); return; }
       if ((r.folio || []).some(l => l.auto && l.d === date)) return;
-      const sp = splitRoom(r.rate, cfg), f = (r.folio || []).slice(), L = (dept, desc, amt) => ({ id: newId(), d: date, dept, desc, amt: r2(amt), k: 'c', auto: 1 });
+      const sp = splitRoom(r.rate, r.inclRate ? Object.assign({}, cfg, { incl: true }) : cfg), f = (r.folio || []).slice(), L = (dept, desc, amt) => ({ id: newId(), d: date, dept, desc, amt: r2(amt), k: 'c', auto: 1 });
       f.push(L('HAB', `Habitación ${num(r.room)} · noche del ${fd}`, sp.base));
       if (sp.iva) f.push(L('IVA', `IVA ${cfg.iva}% hospedaje`, sp.iva));
       if (sp.ish) f.push(L('ISH', `ISH ${cfg.ish}% hospedaje`, sp.ish));
