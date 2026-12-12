@@ -89,7 +89,7 @@ button:disabled{opacity:.45;cursor:not-allowed}
 .key .n{font-size:24px;font-weight:800;line-height:1}
 .key .t{display:block;font-size:12px;opacity:.9;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
 .key .g{font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.key .tag{position:absolute;right:26px;top:7px;background:rgba(255,255,255,.92);color:#111;border-radius:6px;font-size:11px;font-weight:700;padding:1px 6px}
+.key .tag{position:absolute;right:8px;bottom:9px;background:rgba(255,255,255,.92);color:#111;border-radius:6px;font-size:11px;font-weight:700;padding:1px 6px}
 .k-occ{background:var(--in)}.k-limpia{background:light-dark(#2b8a3e,#1f6f31)}.k-sucia{background:light-dark(#d9480f,#b23a0a)}.k-inspeccionada{background:light-dark(#7048e8,#5f3dc4)}.k-fuera{background:var(--ooo)}
 .key.arr{outline:3px solid var(--acc);outline-offset:-3px}
 .cols3{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:16px}
@@ -378,7 +378,7 @@ V.inicio=()=>{
     const ih=S.res.find(r=>r.room===x.id&&r.status==='in'),ar=S.res.find(r=>r.room===x.id&&r.status==='conf'&&r.arr<=b&&b<r.dep);
     const cls=ih?'k-occ':'k-'+x.hk,g=ih?surname(ih.guest.name):ar?'Llega: '+surname(ar.guest.name):HK[x.hk];
     const tag=ih&&ih.dep<=b?'Sale hoy':ar&&!ih?'Llega':'';
-    return `<button class="key ${cls}${ar&&!ih?' arr':''}" data-room="${esc(x.id)}" aria-label="Habitación ${esc(x.num)}"><span><span class="n">${esc(x.num)}</span><span class="t">${esc(rname(x).replace(/^(Room \d+|Petit) · /,''))}</span></span><span class="g">${esc(g)}</span>${tag?`<span class="tag">${tag}</span>`:''}</button>`}).join('');
+    return `<button class="key ${cls}${ar&&!ih?' arr':''}" data-room="${esc(x.id)}" aria-label="Habitación ${esc(x.num)}"><span><span class="n">${esc(x.num)}</span><span class="t">${esc(rname(x).replace(/^(Room \d+|Petit) · /,''))}</span></span><span class="g"${tag?' style="padding-right:62px"':''}>${esc(g)}</span>${tag?`<span class="tag">${tag}</span>`:''}</button>`}).join('');
   const list=(rows,fn,empty)=>rows.length?rows.map(fn).join(''):`<p class="empty">${empty}</p>`;
   return `${stale&&ADM?`<div class="note" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between"><span>La fecha de negocio (${D.f(b,{year:'numeric'})}) va ${stale} día(s) atrás de hoy. La app cierra sola los días pendientes al abrirse; si quieres saltarlos sin cargos:</span><button class="btn sm pri" data-act="bdtoday">Poner la fecha de hoy</button></div>`:''}<section class="kpis">${K.map(x=>`<div class="kpi"><span>${x[0]}</span><b>${esc(x[1])}</b><small>${esc(x[2])}</small></div>`).join('')}</section>
   <section class="card"><div class="ch"><h2>Rack de llaves</h2><div class="legend"><span><i style="background:var(--in)"></i>Ocupada</span><span><i style="background:var(--ok)"></i>Vacía limpia</span><span><i style="background:var(--insp)"></i>Inspeccionada</span><span><i style="background:var(--dirty)"></i>Sucia</span><span><i style="background:var(--ooo)"></i>Fuera de servicio</span><span><i style="background:none;outline:2px solid var(--acc)"></i>Llegada asignada</span></div></div>
