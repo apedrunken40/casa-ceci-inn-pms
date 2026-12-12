@@ -19,8 +19,12 @@ const newId = () => Date.now().toString(36) + crypto.randomBytes(3).toString('he
 
   // Día que se cierra: la fecha local de hace 3 horas (si GitHub se retrasa pasada la medianoche, sigue siendo el mismo día).
   const tz = process.env.TZ_HOTEL || 'America/Mazatlan';
-  const date = (process.env.REPORT_DATE || '').trim() ||
-    new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(Date.now() - 3 * 3600e3));
+  // GitHub a veces ejecuta tarde las tareas programadas. Si corre a partir de las 9 p. m. se cierra el día de hoy;
+  // si corre más tarde (madrugada o al día siguiente) se cierra el día anterior. Nunca se cierra un día antes del cierre del hotel.
+  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hour12: false }).formatToParts(new Date()).map(p => [p.type, p.value]));
+  const localDay = `${parts.year}-${parts.month}-${parts.day}`, hour = +parts.hour % 24;
+  const manual = (process.env.REPORT_DATE || '').trim();
+  const date = manual || (hour >= 21 ? localDay : addDays(localDay, -1));
   const since = addDays(date, -45);
 
   const load = async () => {
@@ -36,6 +40,8 @@ const newId = () => Date.now().toString(36) + crypto.randomBytes(3).toString('he
     };
   };
 
+  const mailDoc = db.doc('cfg/mail');
+  if (!manual && process.env.FORCE !== '1') { const md = await mailDoc.get(); if (md.exists && md.data().lastSent === date) { console.log('El cierre del', date, 'ya se envió. Nada que hacer.'); return; } }
   let data = await load();
 
   /* ---------- 1. Auditoría nocturna automática ---------- */
@@ -81,5 +87,6 @@ const newId = () => Date.now().toString(36) + crypto.randomBytes(3).toString('he
     attachments: [{ filename: conta.filename, content: xlsx }],
   });
   await log('Archivo contable enviado', `${date} · a ${to}`);
+  if (!manual) await mailDoc.set({ lastSent: date, at: new Date().toISOString() });
   console.log('Enviado:', info.messageId, 'para', to, 'fecha', date);
 })().catch(e => { console.error('Error en el cierre diario:', e.message); process.exit(1); });

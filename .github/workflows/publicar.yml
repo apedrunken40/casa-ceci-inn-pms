@@ -1,8 +1,7 @@
 name: Publicar la app en Firebase Hosting
 
+# Se activa a mano mientras se configura Firebase Hosting (Actions → Run workflow).
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 jobs:

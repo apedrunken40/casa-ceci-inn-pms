@@ -2,8 +2,12 @@ name: Cierre diario (auditoría + archivo contable)
 
 on:
   schedule:
-    # 06:00 UTC = 11:00 p. m. en San José del Cabo (UTC-7, sin horario de verano)
-    - cron: '0 6 * * *'
+    # 11:05 p. m. en San José del Cabo (UTC-7). Los otros horarios son respaldo por si GitHub se retrasa:
+    # el cierre de cada día se hace y se envía una sola vez.
+    - cron: '5 6 * * *'
+    - cron: '40 7 * * *'
+    - cron: '20 10 * * *'
+    - cron: '50 14 * * *'
   workflow_dispatch:
     inputs:
       fecha:
