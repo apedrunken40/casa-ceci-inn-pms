@@ -273,7 +273,8 @@ const confNo=()=>'R'+Date.now().toString(36).slice(-5).toUpperCase()+Math.floor(
 const surname=n=>{const p=String(n||'').trim().split(/\s+/);return p.length>1?p[0][0]+'. '+p.slice(1).join(' '):p[0]||''};
 const conflict=(rid,arr,dep,ex)=>S.res.some(x=>x.id!==ex&&x.room===rid&&(x.status==='conf'||x.status==='in')&&x.arr<dep&&arr<x.dep);
 const opt=(v,l,sel)=>`<option value="${esc(v)}"${String(v)===String(sel)?' selected':''}>${esc(l)}</option>`;
-const fld=(id,l,v,t)=>`<label>${l}<input id="${id}" type="${t||'text'}" value="${esc(v)}"></label>`;
+const AC={fb_em:'username',fb_pw:'current-password',st_name:'off',st_em:'off',st_pw:'new-password',mp_old:'current-password',mp_n1:'new-password',mp_n2:'new-password'};
+const fld=(id,l,v,t)=>`<label>${l}<input id="${id}" type="${t||'text'}" value="${esc(v)}"${AC[id]?` autocomplete="${AC[id]}"${id.startsWith('st_')?' data-lpignore="true" data-1p-ignore':''}`:''}></label>`;
 const incl=c=>c.incl===true;
 const cfgFor=(r,c)=>r&&r.inclRate?Object.assign({},c,{incl:true}):c;
 function splitRoom(P,c){P=+P||0;const iva=+c.iva||0,ish=+c.ish||0,d=Math.min(+c.dsa||0,P);
