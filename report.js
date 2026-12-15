@@ -245,13 +245,13 @@ ${h2('Huéspedes en casa')}${inh.length ? table(['Hab.', 'Huésped', 'Salida', '
 
     /* Hoja 3: EGRESOS */
     const eLast = Math.max(86, 8 + W.exp.length);
-    const h3 = grid(eLast + 2, 8);
+    const h3 = grid(eLast + 2, 9);
     set(h3, 'G2', 'pesos'); set(h3, 'H2', 'dlls'); set(h3, 'B3', S.title);
     set(h3, 'G3', F(`SUM(G7:G${eLast})`, S.expMXN)); set(h3, 'H3', F(`SUM(H7:H${eLast})`, S.expUSD));
-    ['PROVEEDOR', 'DESCRIPCIÓN', 'REG 625 PLATAFORMAS', 'REG 621 RIF', 'MONTO', 'DLLS'].forEach((t, i) => set(h3, colL(2 + i) + '6', t));
+    ['PROVEEDOR', 'DESCRIPCIÓN', 'REG 625 PLATAFORMAS', 'REG 621 RIF', 'MONTO', 'DLLS', 'REG 612 ACT. EMPRESARIAL'].forEach((t, i) => set(h3, colL(2 + i) + '6', t));
     W.exp.forEach((e, i) => { const R = 7 + i;
       set(h3, 'B' + R, D(e.d)); if (e.prov) set(h3, 'C' + R, e.prov); set(h3, 'D' + R, e.desc || '');
-      if (e.reg === '625') set(h3, 'E' + R, 'X'); if (e.reg === '621') set(h3, 'F' + R, 'X');
+      if (e.reg === '625') set(h3, 'E' + R, 'X'); if (e.reg === '621') set(h3, 'F' + R, 'X'); if (e.reg === '612') set(h3, 'I' + R, 'X');
       if (+e.mxn) set(h3, 'G' + R, +e.mxn); if (+e.usd) set(h3, 'H' + R, +e.usd); });
 
     /* Hoja 4: SALDO $ */
@@ -277,16 +277,18 @@ ${h2('Huéspedes en casa')}${inh.length ? table(['Hab.', 'Huésped', 'Salida', '
     const we = new Date(W.we + 'T00:00:00Z'), a = new Date(ws + 'T00:00:00Z');
     const filename = `CONTA_SEMANA_${a.getUTCDate()}${a.getUTCMonth()!==we.getUTCMonth()?MESES[a.getUTCMonth()]:''}_AL_${we.getUTCDate()}${MESES[we.getUTCMonth()]}DEL${we.getUTCFullYear()}.xlsx`;
     return { saldo: S, filename, sheets: [['CASA CECI INN', h1, [{ wch: 4 }, { wch: 12 }, { wch: 16 }, { wch: 30 }, { wch: 10 }, { wch: 10 }, { wch: 11 }, { wch: 11 }, { wch: 11 }, { wch: 14 }, { wch: 11 }, { wch: 13 }, { wch: 13 }, { wch: 15 }, { wch: 14 }, { wch: 8 }, { wch: 8 }]],
-      ['ESTACIONAMIENTO CECI', h2, [{ wch: 4 }, { wch: 12 }].concat(Array(nw + 6).fill({ wch: 12 }))], ['EGRESOS', h3, [{ wch: 4 }, { wch: 12 }, { wch: 18 }, { wch: 40 }, { wch: 12 }, { wch: 12 }, { wch: 12 }, { wch: 10 }]], ['SALDO $', h4, [{ wch: 4 }, { wch: 30 }, { wch: 16 }, { wch: 6 }]]] };
+      ['ESTACIONAMIENTO CECI', h2, [{ wch: 4 }, { wch: 12 }].concat(Array(nw + 6).fill({ wch: 12 }))], ['EGRESOS', h3, [{ wch: 4 }, { wch: 12 }, { wch: 18 }, { wch: 40 }, { wch: 12 }, { wch: 12 }, { wch: 12 }, { wch: 10 }, { wch: 14 }]], ['SALDO $', h4, [{ wch: 4 }, { wch: 30 }, { wch: 16 }, { wch: 6 }]]] };
   }
   function contaToWorkbook(XLSX, conta) {
     const wb = XLSX.utils.book_new();
     const money = { 'CASA CECI INN': /^[H-Q]\d+$/, 'ESTACIONAMIENTO CECI': /^[C-Z]\d+$/, 'EGRESOS': /^[GH]\d+$/, 'SALDO $': /^C\d+$/ };
     conta.sheets.forEach(([name, grid, cols]) => {
+      const ser = d => (Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) - Date.UTC(1899, 11, 30)) / 86400000;
+      grid = grid.map(row => row.map(v => v instanceof Date ? { t: 'n', v: ser(v), z: 'dd/mm/yyyy' } : v));
       const ws = XLSX.utils.aoa_to_sheet(grid, { cellDates: true, dateNF: 'dd/mm/yyyy' });
       Object.keys(ws).forEach(k => { const cell = ws[k]; if (k[0] === '!' || !cell) return;
         if (cell.t === 'd') cell.z = 'dd/mm/yyyy';
-        else if (cell.t === 'n' && money[name].test(k) && !(name === 'ESTACIONAMIENTO CECI' && /^[A-Z]17$/.test(k))) cell.z = '#,##0.00'; });
+        else if (cell.t === 'n' && !cell.z && money[name].test(k) && !(name === 'ESTACIONAMIENTO CECI' && /^[A-Z]17$/.test(k))) cell.z = '#,##0.00'; });
       ws['!cols'] = cols; XLSX.utils.book_append_sheet(wb, ws, name);
     });
     return wb;
