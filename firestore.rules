@@ -12,8 +12,9 @@ service cloud.firestore {
     function isFront() { return isAdmin() || (hasStaff() && role() == 'recepcion'); }
     function isDesk() { return isFront() || (hasStaff() && role() == 'recmant'); }
     function staffRoomChange() {
-      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['hk', 'att', 'hkBy', 'hkAt', 'issue', 'notes'])
-        && request.resource.data.get('hk', '') != 'fuera' && resource.data.get('hk', '') != 'fuera';
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['issue', 'notes'])
+        || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['hk', 'att', 'hkBy', 'hkAt', 'issue', 'notes'])
+        && request.resource.data.get('hk', '') != 'fuera' && resource.data.get('hk', '') != 'fuera');
     }
 
     match /cfg/hotel { allow read: if isStaff(); allow write: if isAdmin(); }
