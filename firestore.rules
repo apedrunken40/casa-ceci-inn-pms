@@ -10,19 +10,20 @@ service cloud.firestore {
     function isAdmin() { return isOwner() || (hasStaff() && role() == 'admin'); }
     function isStaff() { return isOwner() || hasStaff(); }
     function isFront() { return isAdmin() || (hasStaff() && role() == 'recepcion'); }
+    function isDesk() { return isFront() || (hasStaff() && role() == 'recmant'); }
     function staffRoomChange() {
       return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['hk', 'att', 'hkBy', 'hkAt', 'issue'])
         && request.resource.data.get('hk', '') != 'fuera' && resource.data.get('hk', '') != 'fuera';
     }
 
     match /cfg/hotel { allow read: if isStaff(); allow write: if isAdmin(); }
-    match /cfg/ops   { allow read: if isStaff(); allow write: if isFront(); }
+    match /cfg/ops   { allow read: if isStaff(); allow write: if isDesk(); }
     match /rooms/{id} {
       allow read: if isStaff();
       allow create, delete: if isAdmin();
       allow update: if isAdmin() || (isStaff() && staffRoomChange());
     }
-    match /res/{id}     { allow read: if isStaff(); allow write: if isFront(); }
+    match /res/{id}     { allow read: if isStaff(); allow write: if isDesk(); }
     match /park/{d}     { allow read, write: if isFront(); }
     match /exp/{id}     { allow read, create, update: if isFront(); allow delete: if isAdmin(); }
     match /week/{w}     { allow read: if isFront(); allow write: if isAdmin(); }
