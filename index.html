@@ -62,7 +62,7 @@ nav a:hover{opacity:1}
 nav a[aria-current=page]{background:var(--bg);color:var(--ink);opacity:1}
 body.out nav,body.out .tools{display:none}
 body.ama nav a:not([data-go=ama]),body.ama #gs,body.ama .tools .acc{display:none}
-body.ro nav a[data-go=auditoria],body.ro nav a[data-go=config],body.ro nav a[data-go=actividad]{display:none}
+body.ro nav a[data-go=caja],body.ro nav a[data-go=auditoria],body.ro nav a[data-go=config],body.ro nav a[data-go=actividad]{display:none}
 .hc .who{display:block;font-size:12px;color:var(--mu);margin-top:2px}
 .alert-dot{animation:pulse 1.2s ease-in-out 3}@keyframes pulse{50%{box-shadow:0 0 0 6px var(--accS)}}
 .tools .acc{background:#fff!important;color:#1f6fa8!important;border-color:#fff!important}
@@ -324,7 +324,7 @@ function subscribe(){
   UNS.push(db.collection('rooms').onSnapshot(s=>{const prev=S.ready?new Map(S.rooms.map(x=>[x.id,x.hk])):null,prevI=new Map(S.rooms.map(x=>[x.id,x.issue&&x.issue.at]));S.rooms=s.docs.map(d=>Object.assign({},d.data(),{id:d.id}));if(prev)S.rooms.forEach(x=>{const pi=prevI.get(x.id);if(x.issue&&x.issue.at!==pi&&x.issue.by!==S.uname&&wants('issue'))notify(x.id,`Falla en habitación ${x.num}: ${x.issue.t} · ${x.issue.by}`);const p=prev.get(x.id);if(p&&p!==x.hk&&x.hkBy&&x.hkBy!==S.uname&&wants(x.hk))notify(x.id,x.hk==='limpia'&&S.role==='mant'?`Habitación ${x.num} limpia: lista para inspeccionar · ${x.hkBy}`:x.hk==='inspeccionada'?`Habitación ${x.num} inspeccionada: lista para vender · ${x.hkBy}`:`Habitación ${x.num}: ${HK[x.hk]} · ${x.hkBy}`)});ok('r')},er));
   UNS.push(db.collection('res').where('dep','>=',resCut()).onSnapshot(s=>{const prev=S.ready?new Map(S.res.map(r=>[r.id,r.status])):null;S.res=s.docs.map(d=>Object.assign({folio:[]},d.data(),{id:d.id}));mergeHist();if(prev&&!(s.metadata&&s.metadata.hasPendingWrites))S.res.forEach(r=>{const p=prev.get(r.id);if(p&&p!==r.status&&(r.status==='in'||r.status==='out')&&wants(r.status)){const n=rnum(r);notify(r.room,r.status==='out'?`Salida: habitación ${n} lista para limpiar`:`Check-in: ${surname(r.guest.name)} en habitación ${n}`)}else if(!p&&wants('new'))notify(null,`Nueva reserva: ${r.guest.name} · ${D.f(r.arr)}`)});ok('v')},er));
   subLog();
-  if(!isAma()){const sub=(c,q)=>{try{UNS.push(q.onSnapshot(s=>{S[c]=s.docs.map(d=>Object.assign({},d.data(),{id:d.id}));if(route()==='caja')render()},()=>{}))}catch(e){}};
+  if(!isAma()&&!RO()){const sub=(c,q)=>{try{UNS.push(q.onSnapshot(s=>{S[c]=s.docs.map(d=>Object.assign({},d.data(),{id:d.id}));if(route()==='caja')render()},()=>{}))}catch(e){}};
     sub('park',db.collection('park').where('d','>=',resCut()));sub('exp',db.collection('exp').where('d','>=',resCut()));sub('week',db.collection('week'))}
 }
 
@@ -339,7 +339,7 @@ const ROLES={admin:'Administración',recepcion:'Recepción',ama:'Ama de llaves',
 const nAdm=()=>ADMINS.length+S.staff.filter(x=>x.role==='admin').length;
 const myRole=()=>S.mode==='fb'?(ADM?'admin':S.role||'recepcion'):'admin';
 const isAma=()=>S.mode==='fb'&&!ADM&&(S.role==='ama'||S.role==='mant')&&!S.ver;
-const RO=()=>S.mode==='fb'&&!ADM&&(S.role==='ama'||S.role==='mant')&&!!S.ver;const RO_HIDE=['auditoria','config','actividad'];
+const RO=()=>S.mode==='fb'&&!ADM&&(S.role==='ama'||S.role==='mant')&&!!S.ver;const RO_HIDE=['auditoria','config','actividad','caja'];
 const RO_OK=['rq','rf','aq','ac_d','gs'];function roLock(){if(!RO())return;document.querySelectorAll('#main input,#main select,#main textarea,#ov input,#ov select,#ov textarea').forEach(el=>{if(!RO_OK.includes(el.id))el.disabled=true});document.querySelectorAll('button[data-act],button[data-co],button[data-void],button[data-delexp]').forEach(b=>{if(!['close','hist','fblogin'].includes(b.dataset.act)&&!b.disabled){b.disabled=true;b.style.opacity='.45'}})}
 new MutationObserver(()=>roLock()).observe(document.documentElement,{childList:true,subtree:true});
 const HKBTN={ama:['limpia','sucia'],mant:['inspeccionada'],recepcion:['limpia','sucia','inspeccionada']};

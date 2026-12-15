@@ -10,7 +10,6 @@ service cloud.firestore {
     function isAdmin() { return isOwner() || (hasStaff() && role() == 'admin'); }
     function isStaff() { return isOwner() || hasStaff(); }
     function isFront() { return isAdmin() || (hasStaff() && role() == 'recepcion'); }
-    function isViewer() { return isFront() || (hasStaff() && get(staffDoc()).data.get('ver', false) == true); }
     function staffRoomChange() {
       return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['hk', 'att', 'hkBy', 'hkAt', 'issue'])
         && request.resource.data.get('hk', '') != 'fuera' && resource.data.get('hk', '') != 'fuera';
@@ -24,9 +23,9 @@ service cloud.firestore {
       allow update: if isAdmin() || (isStaff() && staffRoomChange());
     }
     match /res/{id}     { allow read: if isStaff(); allow write: if isFront(); }
-    match /park/{d}     { allow read: if isViewer(); allow write: if isFront(); }
-    match /exp/{id}     { allow read: if isViewer(); allow create, update: if isFront(); allow delete: if isAdmin(); }
-    match /week/{w}     { allow read: if isViewer(); allow write: if isAdmin(); }
+    match /park/{d}     { allow read, write: if isFront(); }
+    match /exp/{id}     { allow read, create, update: if isFront(); allow delete: if isAdmin(); }
+    match /week/{w}     { allow read: if isFront(); allow write: if isAdmin(); }
     match /log/{id}     { allow read: if isAdmin(); allow create: if isStaff(); allow update, delete: if false; }
     match /staff/{mail} { allow get: if signedIn() && (isAdmin() || mail == email()); allow list: if isAdmin(); allow write: if isAdmin(); }
   }
