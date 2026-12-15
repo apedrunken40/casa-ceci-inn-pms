@@ -144,6 +144,7 @@ label.ck{flex-direction:row;align-items:center;gap:8px;font-weight:500}label.ck 
 .hc .n{font-size:22px;font-weight:800}
 .hb{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:10px 0}
 .hb button{border:1px solid var(--ln);background:var(--pn2);border-radius:8px;min-height:36px;cursor:pointer;font-size:13px;font-weight:600}
+.nt{display:flex;gap:8px;align-items:flex-start;justify-content:space-between;margin:6px 0 0;padding:6px 8px;border-radius:8px;background:#fdecea;font-size:13px;color:var(--ink)}.nt.ok{background:#eaf6ec}.nt .btn{flex:none}
 .hb button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 /* bars */
 .br{display:grid;grid-template-columns:minmax(90px,150px) 1fr auto;gap:10px;align-items:center;padding:5px 0;font-size:14px}
@@ -324,7 +325,7 @@ function subscribe(){
   const mc=()=>{S.cfg=H?Object.assign({},H,O&&O.bdate?O:{}):null};
   UNS.push(db.doc('cfg/hotel').onSnapshot(s=>{H=s.exists?Object.assign({},s.data()):null;if(H)lastH=JSON.stringify(cfgSplit(H).h);mc();ok('c')},er));
   UNS.push(db.doc('cfg/ops').onSnapshot(s=>{O=s.exists?Object.assign({},s.data()):null;if(O)lastO=JSON.stringify({bdate:O.bdate||'',audits:O.audits||[]});mc();ok('o')},er));
-  UNS.push(db.collection('rooms').onSnapshot(s=>{const prev=S.ready?new Map(S.rooms.map(x=>[x.id,x.hk])):null,prevI=new Map(S.rooms.map(x=>[x.id,x.issue&&x.issue.at]));S.rooms=s.docs.map(d=>Object.assign({},d.data(),{id:d.id}));if(prev)S.rooms.forEach(x=>{const pi=prevI.get(x.id);if(x.issue&&x.issue.at!==pi&&x.issue.by!==S.uname&&wants('issue'))notify(x.id,`Falla en habitación ${x.num}: ${x.issue.t} · ${x.issue.by}`);const p=prev.get(x.id);if(p&&p!==x.hk&&x.hkBy&&x.hkBy!==S.uname&&wants(x.hk))notify(x.id,x.hk==='limpia'&&S.role==='mant'?`Habitación ${x.num} limpia: lista para inspeccionar · ${x.hkBy}`:x.hk==='inspeccionada'?`Habitación ${x.num} inspeccionada: lista para vender · ${x.hkBy}`:`Habitación ${x.num}: ${HK[x.hk]} · ${x.hkBy}`)});ok('r')},er));
+  UNS.push(db.collection('rooms').onSnapshot(s=>{const prev=S.ready?new Map(S.rooms.map(x=>[x.id,x.hk])):null,prevI=new Map(S.rooms.map(x=>[x.id,x.issue&&x.issue.at])),prevN=new Map(S.rooms.map(x=>[x.id,notesOf(x)]));S.rooms=s.docs.map(d=>Object.assign({},d.data(),{id:d.id}));if(prev)S.rooms.forEach(x=>{const pn=prevN.get(x.id)||[];notesOf(x).forEach(n=>{const o=pn.find(y=>y.id===n.id);if(!o&&!n.done&&n.by!==S.uname&&wants('nota'))notify(x.id,`${n.kind==='sol'?'Nota de administración':'Falla'} · habitación ${x.num}: ${n.t}`);if(o&&!o.done&&n.done&&n.done.by!==S.uname&&wants('notaok'))notify(x.id,`Resuelto en ${x.num}: ${n.t} · ${n.done.by}`)});const pi=prevI.get(x.id);if(x.issue&&x.issue.at!==pi&&x.issue.by!==S.uname&&wants('issue'))notify(x.id,`Falla en habitación ${x.num}: ${x.issue.t} · ${x.issue.by}`);const p=prev.get(x.id);if(p&&p!==x.hk&&x.hkBy&&x.hkBy!==S.uname&&wants(x.hk))notify(x.id,x.hk==='limpia'&&S.role==='mant'?`Habitación ${x.num} limpia: lista para inspeccionar · ${x.hkBy}`:x.hk==='inspeccionada'?`Habitación ${x.num} inspeccionada: lista para vender · ${x.hkBy}`:`Habitación ${x.num}: ${HK[x.hk]} · ${x.hkBy}`)});ok('r')},er));
   UNS.push(db.collection('res').where('dep','>=',resCut()).onSnapshot(s=>{const prev=S.ready?new Map(S.res.map(r=>[r.id,r.status])):null;S.res=s.docs.map(d=>Object.assign({folio:[]},d.data(),{id:d.id}));mergeHist();if(prev&&!(s.metadata&&s.metadata.hasPendingWrites))S.res.forEach(r=>{const p=prev.get(r.id);if(p&&p!==r.status&&(r.status==='in'||r.status==='out')&&wants(r.status)){const n=rnum(r);notify(r.room,r.status==='out'?`Salida: habitación ${n} lista para limpiar`:`Check-in: ${surname(r.guest.name)} en habitación ${n}`)}else if(!p&&wants('new'))notify(null,`Nueva reserva: ${r.guest.name} · ${D.f(r.arr)}`)});ok('v')},er));
   subLog();
   if(!isAma()&&!RO()&&!RM()){const sub=(c,q)=>{try{UNS.push(q.onSnapshot(s=>{S[c]=s.docs.map(d=>Object.assign({},d.data(),{id:d.id}));if(route()==='caja')render()},()=>{}))}catch(e){}};
@@ -347,7 +348,7 @@ const RO=()=>S.mode==='fb'&&!ADM&&(S.role==='ama'||S.role==='mant')&&!!S.ver;con
 const RO_OK=['rq','rf','aq','ac_d','gs'];function roLock(){if(!RO())return;document.querySelectorAll('#main input,#main select,#main textarea,#ov input,#ov select,#ov textarea').forEach(el=>{if(!RO_OK.includes(el.id))el.disabled=true});document.querySelectorAll('button[data-act],button[data-co],button[data-void],button[data-delexp]').forEach(b=>{if(!['close','hist','fblogin'].includes(b.dataset.act)&&!b.disabled){b.disabled=true;b.style.opacity='.45'}})}
 new MutationObserver(()=>roLock()).observe(document.documentElement,{childList:true,subtree:true});
 const HKBTN={ama:['limpia','sucia'],mant:['inspeccionada'],recepcion:['limpia','sucia','inspeccionada'],recmant:['limpia','sucia','inspeccionada']};
-function wants(k){const r=S.mode==='fb'?(ADM?'admin':S.role||'recepcion'):'admin';const T={ama:['out','sucia','fuera'],mant:['limpia','fuera','out'],recepcion:['in','out','new','limpia','inspeccionada','fuera','issue'],recmant:['in','out','new','limpia','inspeccionada','fuera','issue'],admin:['in','out','new','limpia','inspeccionada','fuera','issue']};return (T[r]||T.recepcion).includes(k)}
+function wants(k){const r=S.mode==='fb'?(ADM?'admin':S.role||'recepcion'):'admin';const T={ama:['out','sucia','fuera'],mant:['limpia','fuera','out','nota','issue'],recepcion:['in','out','new','limpia','inspeccionada','fuera','issue'],recmant:['in','out','new','limpia','inspeccionada','fuera','issue','nota'],admin:['in','out','new','limpia','inspeccionada','fuera','issue','nota','notaok']};return (T[r]||T.recepcion).includes(k)}
 const route=()=>{if(isAma())return 'ama';const h=location.hash.slice(1);if((RO()||RM())&&RO_HIDE.includes(h))return 'inicio';return ROUTES.includes(h)?h:'inicio'};
 function hdr(){
   $('#hname').textContent=S.cfg?S.cfg.name:'Casa Ceci Inn';
@@ -422,16 +423,21 @@ function drawResTable(){
   tb.innerHTML=rows.length?rows.map(r=>`<tr class="click" data-open="${esc(r.id)}"><td>${esc(r.id)}</td><td><b>${esc(r.guest.name)}</b></td><td>${D.f(r.arr)}</td><td>${D.f(r.dep)}</td><td class="r">${D.diff(r.arr,r.dep)}</td><td>${r.room?esc(rnum(r)):'<span class="mu">—</span>'} <span class="mu">${esc(r.type)}</span></td><td>${esc(r.src)}</td><td class="r">${m(r.rate)}</td><td><span class="pill s-${r.status}">${ST[r.status]}</span></td><td class="r">${m(balStay(r))}</td></tr>`).join(''):`<tr><td colspan="10" class="empty">No hay reservas con ese filtro.</td></tr>`;
 }
 
+const notesOf=x=>(x.notes||[]);const pendNotes=x=>notesOf(x).filter(n=>!n.done).length+(x.issue?1:0);
+const canFix=()=>['admin','mant','recmant'].includes(myRole());
+function notesV(x){const td=todayS(),P=notesOf(x).filter(n=>!n.done),R=notesOf(x).filter(n=>n.done&&String(n.done.at||'').slice(0,10)===td);
+  const leg=x.issue?`<div class="nt"><div><b>Falla:</b> ${esc(x.issue.t)}<small class="mu"> · ${esc(x.issue.by||'')} · ${esc(hhmm(x.issue.at))}</small></div>${canFix()?`<button class="btn sm" data-issueok="${esc(x.id)}">Resuelto</button>`:''}</div>`:'';
+  return leg+P.map(n=>`<div class="nt"><div><b>${n.kind==='sol'?'Solicitud':'Falla'}:</b> ${esc(n.t)}<small class="mu"> · ${esc(n.by||'')} · ${esc(hhmm(n.at))}</small></div>${canFix()?`<button class="btn sm" data-noteok="${esc(x.id)}|${esc(n.id)}">Resuelto</button>`:''}</div>`).join('')
+   +R.map(n=>`<div class="nt ok"><div>✓ ${esc(n.t)}<small class="mu"> · resuelto por ${esc(n.done.by||'')} · ${esc(hhmm(n.done.at))}</small></div></div>`).join('')}
 function hkButtons(x){const role=myRole();
   if(role!=='admin'&&x.hk==='fuera')return `<p class="mu" style="grid-column:1/-1;margin:4px 0;font-size:13px">Fuera de servicio. Solo administración puede regresarla a servicio.</p>`;
   const ks=HKBTN[role]||Object.keys(HK);
   let h=ks.map(k=>{const dis=role==='mant'&&k==='inspeccionada'&&x.hk!=='limpia'&&x.hk!=='inspeccionada';return `<button data-hk="${esc(x.id)}|${k}" aria-pressed="${x.hk===k}"${ks.length===1?' style="grid-column:1/-1"':''}${dis?' disabled title="Primero debe estar limpia"':''}>${k==='fuera'?'Fuera serv.':HK[k]}</button>`}).join('');
-  if(role!=='admin')h+=`<button data-issue="${esc(x.id)}" style="grid-column:1/-1">Reportar falla</button>`;
-  else if(x.issue)h+=`<button data-issueok="${esc(x.id)}" style="grid-column:1/-1">Marcar falla como resuelta</button>`;
+  h+=`<button data-issue="${esc(x.id)}" style="grid-column:1/-1">${role==='admin'?'Agregar nota para mantenimiento':'Reportar falla'}</button>`;
   return h}
 V.ama=()=>{
   const b=B(),c=S.cfg,cnt=k=>S.rooms.filter(x=>x.hk===k).length,att=c.att||[];
-  const mine=S.rooms.some(x=>x.att&&x.att===S.uname);const pri={ama:{sucia:0},mant:{limpia:0,fuera:1}}[S.mode==='fb'&&!ADM?S.role:'']||{};const list=S.rooms.slice().sort((a,z)=>((pri[a.hk]??9)-(pri[z.hk]??9))||cmpRoom(a,z)).filter(x=>S.hf==='mias'?x.att===S.uname:(S.hf==='todas'||x.hk===S.hf));
+  const mine=S.rooms.some(x=>x.att&&x.att===S.uname);const pri={ama:{sucia:0},mant:{limpia:0,fuera:1}}[S.mode==='fb'&&!ADM?S.role:'']||{};const nf=['mant','recmant'].includes(myRole());const list=S.rooms.slice().sort((a,z)=>(nf?(pendNotes(z)>0)-(pendNotes(a)>0):0)||((pri[a.hk]??9)-(pri[z.hk]??9))||cmpRoom(a,z)).filter(x=>S.hf==='mias'?x.att===S.uname:(S.hf==='todas'||x.hk===S.hf));
   return `<section class="kpis">${Object.keys(HK).map(k=>`<button class="kpi" style="text-align:left;cursor:pointer;${S.hf===k?'outline:2px solid var(--ink)':''}" data-hf="${k}"><span><i class="h-${k}" style="font-style:normal">●</i> ${HK[k]}</span><b>${cnt(k)}</b><small>espacios</small></button>`).join('')}</section>
   <section class="card"><div class="ch"><h2>${S.mode==='fb'&&S.role==='mant'&&!ADM?'Mantenimiento · inspección':'Ama de llaves'}</h2><div class="flt">${mine?`<button class="btn sm" data-hf="mias">Mis habitaciones</button>`:''}<button class="btn sm" data-hf="todas">Ver todas (${S.rooms.length})</button></div></div>
   <div class="hk">${list.map(x=>{const ih=S.res.find(r=>r.room===x.id&&r.status==='in'),ar=S.res.find(r=>r.room===x.id&&r.status==='conf'&&r.arr<=b&&b<r.dep);
@@ -440,7 +446,7 @@ V.ama=()=>{
     return `<div class="hc ${x.hk}${S.flash&&S.flash[x.id]?' alert-dot':''}"><div class="ch" style="margin:0"><span class="n">${esc(x.num)}</span><span class="mu" style="text-align:right">${x.area?areaLabel(x):esc(rname(x).replace(/^Room \d+ · /,''))}</span></div><small class="mu">${esc(occ)}</small>${who?`<small class="who">${who}</small>`:''}
     <div class="hb">${hkButtons(x)}</div>
     ${S.mode==="fb"&&S.role==="mant"&&!ADM?"":`<label>Recamarista<select data-att="${esc(x.id)}">${opt('','Sin asignar',x.att||'')}${att.map(a=>opt(a,a,x.att||'')).join('')}</select></label>`}
-    ${x.issue?`<p style="margin:6px 0 0;font-size:13px;color:var(--bad)"><b>Falla:</b> ${esc(x.issue.t)} <span class="mu">· ${esc(x.issue.by||'')} · ${esc(hhmm(x.issue.at))}</span></p>`:''}
+    ${notesV(x)}
     ${x.hk==='fuera'?(myRole()==='admin'?`<label style="margin-top:6px">Motivo<input data-oon="${esc(x.id)}" value="${esc(x.oon||'')}" placeholder="p. ej. reparación"></label>`:(x.oon?`<p class="mu" style="margin:6px 0 0;font-size:13px">Motivo: ${esc(x.oon)}</p>`:'')):''}</div>`}).join('')||'<p class="empty">Sin habitaciones en este estado.</p>'}</div></section>`;
 };
 
@@ -721,11 +727,11 @@ function ask(title,text,okL,fn){$('#cfc').innerHTML=`<div class="mh"><h2>${esc(t
 
 /* ---------- eventos ---------- */
 document.addEventListener('click',e=>{
-  const t=e.target.closest('[data-go],[data-open],[data-new],[data-act],[data-tab],[data-hk],[data-void],[data-room],[data-rs],[data-co],[data-hf],[data-cf],[data-delroom],[data-deltype],[data-delstaff],[data-issue],[data-issueok],[data-wk],[data-delexp]');
+  const t=e.target.closest('[data-go],[data-open],[data-new],[data-act],[data-tab],[data-hk],[data-void],[data-room],[data-rs],[data-co],[data-hf],[data-cf],[data-delroom],[data-deltype],[data-delstaff],[data-issue],[data-issueok],[data-noteok],[data-wk],[data-delexp]');
   if(!t){if(e.target===$('#ov'))closeM();if(e.target===$('#cf'))$('#cf').hidden=true;return}
   const d=t.dataset;
   if(RO()){const occ=d.room&&S.res.some(r=>r.room===d.room&&(r.status==='in'||(r.status==='conf'&&r.arr<=B()&&B()<r.dep)));
-    if(!(d.go||d.open||d.tab||d.rs||d.hf||d.wk||d.hk||d.issue||d.issueok||d.cf!==undefined||occ||['close','hist','fblogin'].includes(d.act))){toast('Solo consulta: no puedes hacer cambios aquí',1);return}}
+    if(!(d.go||d.open||d.tab||d.rs||d.hf||d.wk||d.hk||d.issue||d.issueok||d.noteok||d.cf!==undefined||occ||['close','hist','fblogin'].includes(d.act))){toast('Solo consulta: no puedes hacer cambios aquí',1);return}}
   if(d.cf!==undefined){$('#cf').hidden=true;if(d.cf==='1'&&ask.fn)ask.fn();return}
   if(d.go){location.hash='#'+d.go;return}
   if(d.open){openRes(d.open,d.t);return}
@@ -736,7 +742,8 @@ document.addEventListener('click',e=>{
   if(d.tab){M.tab=d.tab;drawModal();return}
   if(d.rs){S.rs=d.rs==='0'?null:D.add(S.rs||D.add(B(),-2),+d.rs);render();return}
   if(d.hf){S.hf=d.hf;render();return}
-  if(d.issue){const x=room(d.issue);askText('Reportar falla · '+x.num,'¿Qué falla tiene? (p. ej. no enfría el aire, fuga en el baño)',t=>{put('rooms',x.id,Object.assign({},x,{issue:{t,by:S.uname||'',at:new Date().toISOString()}}));logAct('Falla reportada',`${x.num}: ${t}`);toast('Falla reportada a administración')});return}
+  if(d.issue){const x=room(d.issue),adm=myRole()==='admin';askText((adm?'Nota para mantenimiento · ':'Reportar falla · ')+x.num,adm?'¿Qué hay que revisar o arreglar? (p. ej. cambiar foco del baño, revisar el aire)':'¿Qué falla tiene? (p. ej. no enfría el aire, fuga en el baño)',t=>{const n={id:Math.random().toString(36).slice(2,9),t,kind:adm?'sol':'falla',by:S.uname||'',at:new Date().toISOString()};put('rooms',x.id,Object.assign({},x,{notes:notesOf(x).filter(o=>!o.done||String(o.done.at||'')>=D.add(todayS(),-7)).concat([n])}));logAct(adm?'Nota para mantenimiento':'Falla reportada',`${x.num}: ${t}`);toast(adm?'Nota enviada a mantenimiento':'Falla reportada')});return}
+  if(d.noteok){const[id,nid]=d.noteok.split('|'),x=room(id);if(!x||!canFix())return;const ns=notesOf(x).map(n=>n.id===nid?Object.assign({},n,{done:{by:S.uname||'',at:new Date().toISOString()}}):n),n=ns.find(n=>n.id===nid);put('rooms',x.id,Object.assign({},x,{notes:ns}));logAct('Nota resuelta',`${x.num}: ${n?n.t:''}`);toast('Marcado como resuelto');return}
   if(d.issueok){const x=room(d.issueok);const o=Object.assign({},x);delete o.issue;put('rooms',x.id,o);logAct('Falla resuelta',`${x.num}: ${x.issue?x.issue.t:''}`);toast('Falla marcada como resuelta');return}
   if(d.hk){const[id,k]=d.hk.split('|'),x=room(id),rl=myRole();if(rl!=='admin'&&((HKBTN[rl]||[]).indexOf(k)<0||(x&&x.hk==='fuera'))){toast('Solo administración puede hacer ese cambio',1);return}if(x&&x.hk!==k){put('rooms',id,Object.assign({},x,{hk:k,hkBy:S.uname||'',hkAt:new Date().toISOString()}));logAct('Ama de llaves',`${x.num} → ${HK[k]}`)}return}
   if(d.void){folioPut(f=>{const l=f.find(x=>x.id===d.void);if(!l)return false;l.v=1;f.push(line(l.dept,'Anulación: '+l.desc,-l.amt,B(),l.k,{voidOf:l.id}));toast('Movimiento anulado');logAct('Anulación',`${l.desc} · ${m(l.amt)}`)});return}
@@ -839,7 +846,7 @@ window.addEventListener('hashchange',()=>{render();scrollTo(0,0)});
     firebase.auth().onAuthStateChanged(async u=>{UNS.forEach(f=>{try{f()}catch(e){}});UNS=[];logSub=null;db=null;lastH=lastO='';
       Object.assign(S,{role:'',user:u,noAccess:false,cfg:null,rooms:[],res:[],log:[],staff:[],park:[],exp:[],week:[],note:''});closeM();
       if(!u){ADM=false;S.ready=true;render();return}
-      S.ready=false;render();const em=(u.email||'').toLowerCase();ADM=ADMINS.includes(em);S.uname=em;S.ver=false;
+      S.ready=false;render();const em=(u.email||'').toLowerCase();ADM=ADMINS.includes(em);S.uname=ADM?'Administración':em;S.ver=false;
       if(!ADM){try{const sd=await fs.doc('staff/'+em).get();if(!sd.exists){S.noAccess=true;S.ready=true;render();return}S.uname=(sd.data().name||em);S.role=sd.data().role||'recepcion';S.ver=sd.data().ver===true;if(S.role==='admin')ADM=true}catch(e){S.noAccess=true;S.ready=true;render();return}}
       db=fs;subscribe();let k='pms-li-'+u.uid;try{if(!sessionStorage.getItem(k)){logAct('Inicio de sesión',em);sessionStorage.setItem(k,'1')}}catch(e){}});
     render();return}
