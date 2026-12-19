@@ -328,7 +328,7 @@ function subscribe(){
   UNS.push(db.collection('rooms').onSnapshot(s=>{const prev=S.ready?new Map(S.rooms.map(x=>[x.id,x.hk])):null,prevI=new Map(S.rooms.map(x=>[x.id,x.issue&&x.issue.at])),prevN=new Map(S.rooms.map(x=>[x.id,notesOf(x)]));S.rooms=s.docs.map(d=>Object.assign({},d.data(),{id:d.id}));if(prev)S.rooms.forEach(x=>{const pn=prevN.get(x.id)||[];notesOf(x).forEach(n=>{const o=pn.find(y=>y.id===n.id);if(!o&&!n.done&&n.by!==S.uname&&wants('nota'))notify(x.id,`${n.kind==='sol'?'Nota de administración':'Falla'} · habitación ${x.num}: ${n.t}`);if(o&&!o.done&&n.done&&n.done.by!==S.uname&&wants('notaok'))notify(x.id,`Resuelto en ${x.num}: ${n.t} · ${n.done.by}`)});const pi=prevI.get(x.id);if(x.issue&&x.issue.at!==pi&&x.issue.by!==S.uname&&wants('issue'))notify(x.id,`Falla en habitación ${x.num}: ${x.issue.t} · ${x.issue.by}`);const p=prev.get(x.id);if(p&&p!==x.hk&&x.hkBy&&x.hkBy!==S.uname&&wants(x.hk))notify(x.id,x.hk==='limpia'&&S.role==='mant'?`Habitación ${x.num} limpia: lista para inspeccionar · ${x.hkBy}`:x.hk==='inspeccionada'?`Habitación ${x.num} inspeccionada: lista para vender · ${x.hkBy}`:`Habitación ${x.num}: ${HK[x.hk]} · ${x.hkBy}`)});ok('r')},er));
   UNS.push(db.collection('res').where('dep','>=',resCut()).onSnapshot(s=>{const prev=S.ready?new Map(S.res.map(r=>[r.id,r.status])):null;S.res=s.docs.map(d=>Object.assign({folio:[]},d.data(),{id:d.id}));mergeHist();if(prev&&!(s.metadata&&s.metadata.hasPendingWrites))S.res.forEach(r=>{const p=prev.get(r.id);if(p&&p!==r.status&&(r.status==='in'||r.status==='out')&&wants(r.status)){const n=rnum(r);notify(r.room,r.status==='out'?`Salida: habitación ${n} lista para limpiar`:`Check-in: ${surname(r.guest.name)} en habitación ${n}`)}else if(!p&&wants('new'))notify(null,`Nueva reserva: ${r.guest.name} · ${D.f(r.arr)}`)});ok('v')},er));
   subLog();
-  if(!isAma()&&!RO()&&!RM()){const sub=(c,q)=>{try{UNS.push(q.onSnapshot(s=>{S[c]=s.docs.map(d=>Object.assign({},d.data(),{id:d.id}));if(route()==='caja')render()},()=>{}))}catch(e){}};
+  if(!isAma()&&!RO()){const sub=(c,q)=>{try{UNS.push(q.onSnapshot(s=>{S[c]=s.docs.map(d=>Object.assign({},d.data(),{id:d.id}));if(route()==='caja')render()},()=>{}))}catch(e){}};
     sub('park',db.collection('park').where('d','>=',resCut()));sub('exp',db.collection('exp').where('d','>=',resCut()));sub('week',db.collection('week'))}
 }
 
@@ -339,7 +339,7 @@ function kpi(d){const n=nightRes(d).filter(r=>r.status!=='out'||d<r.dep),av=avai
   return {n:n.length,av,occ:av?Math.round(n.length/av*100):0,adr:n.length?rev/n.length:0,revpar:av?rev/av:0,rev}}
 
 /* ---------- vistas ---------- */
-const ROLES={admin:'Administración',recepcion:'Recepción',recmant:'Recepción y mantenimiento (sin caja)',ama:'Ama de llaves',mant:'Mantenimiento'};
+const ROLES={admin:'Administración',recepcion:'Recepción',recmant:'Recepción y mantenimiento',ama:'Ama de llaves',mant:'Mantenimiento'};
 const RM=()=>S.mode==='fb'&&!ADM&&S.role==='recmant';const MAXADM=3;
 const nAdm=()=>ADMINS.length+S.staff.filter(x=>x.role==='admin').length;
 const myRole=()=>S.mode==='fb'?(ADM?'admin':S.role||'recepcion'):'admin';
@@ -349,11 +349,11 @@ const RO_OK=['rq','rf','aq','ac_d','gs'];function roLock(){if(!RO())return;docum
 new MutationObserver(()=>roLock()).observe(document.documentElement,{childList:true,subtree:true});
 const HKBTN={ama:['limpia','sucia'],mant:['inspeccionada'],recepcion:['limpia','sucia','inspeccionada'],recmant:['limpia','sucia','inspeccionada']};
 function wants(k){const r=S.mode==='fb'?(ADM?'admin':S.role||'recepcion'):'admin';const T={ama:['out','sucia','fuera'],mant:['limpia','fuera','out','nota','issue'],recepcion:['in','out','new','limpia','inspeccionada','fuera','issue'],recmant:['in','out','new','limpia','inspeccionada','fuera','issue','nota'],admin:['in','out','new','limpia','inspeccionada','fuera','issue','nota','notaok']};return (T[r]||T.recepcion).includes(k)}
-const route=()=>{if(isAma())return 'ama';const h=location.hash.slice(1);if((RO()||RM())&&RO_HIDE.includes(h))return 'inicio';return ROUTES.includes(h)?h:'inicio'};
+const route=()=>{if(isAma())return 'ama';const h=location.hash.slice(1);if(RO()&&RO_HIDE.includes(h))return 'inicio';return ROUTES.includes(h)?h:'inicio'};
 function hdr(){
   $('#hname').textContent=S.cfg?S.cfg.name:'Casa Ceci Inn';
   {const t=S.cfg?D.f(S.cfg.bdate,{weekday:'long',year:'numeric'}).replace(/ de /g,' '):'—';$('#bd').textContent=t.charAt(0).toUpperCase()+t.slice(1)}
-  $('#admb').textContent=S.mode==='fb'?'Salir':(ADM?'Salir de admin':'Admin');$('#admb').hidden=S.mode==='fb'&&!S.user;$('#navact').hidden=!ADM;{const a=document.querySelector('nav [data-go=ama]');if(a)a.textContent=S.mode==='fb'&&(S.role==='mant'||S.role==='recmant')&&!ADM?'Mantenimiento':'Ama de llaves'}document.body.classList.toggle('ama',isAma());document.body.classList.toggle('ro',RO()||RM());document.body.classList.toggle('out',S.mode==='fb'&&(!S.user||S.noAccess));const r=route();document.querySelectorAll('nav [data-go]').forEach(a=>a.setAttribute('aria-current',a.dataset.go===r?'page':'false'));
+  $('#admb').textContent=S.mode==='fb'?'Salir':(ADM?'Salir de admin':'Admin');$('#admb').hidden=S.mode==='fb'&&!S.user;$('#navact').hidden=!ADM;{const a=document.querySelector('nav [data-go=ama]');if(a)a.textContent=S.mode==='fb'&&(S.role==='mant'||S.role==='recmant')&&!ADM?'Mantenimiento':'Ama de llaves'}document.body.classList.toggle('ama',isAma());document.body.classList.toggle('ro',RO());document.body.classList.toggle('out',S.mode==='fb'&&(!S.user||S.noAccess));const r=route();document.querySelectorAll('nav [data-go]').forEach(a=>a.setAttribute('aria-current',a.dataset.go===r?'page':'false'));
 }
 function render(){
   hdr();const main=$('#main');

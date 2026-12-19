@@ -9,8 +9,8 @@ service cloud.firestore {
     function isOwner() { return signedIn() && email() in ['guadalupecardo@gmail.com']; }
     function isAdmin() { return isOwner() || (hasStaff() && role() == 'admin'); }
     function isStaff() { return isOwner() || hasStaff(); }
-    function isFront() { return isAdmin() || (hasStaff() && role() == 'recepcion'); }
-    function isDesk() { return isFront() || (hasStaff() && role() == 'recmant'); }
+    function isFront() { return isAdmin() || (hasStaff() && role() in ['recepcion', 'recmant']); }
+    function isDesk() { return isFront(); }
     function staffRoomChange() {
       return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['issue', 'notes'])
         || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['hk', 'att', 'hkBy', 'hkAt', 'issue', 'notes'])
