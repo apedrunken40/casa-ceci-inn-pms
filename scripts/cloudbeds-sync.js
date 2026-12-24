@@ -69,7 +69,7 @@ const mapSrc = v => { const l = String(v || '').toLowerCase(); if (l.includes('b
   const out = { nueva: 0, actualizar: 0, pago: 0, 'sin cambios': 0, operada: 0 };
   const writes = [], lines = [];
   for (const it of list) {
-    const num = String(it.reservationID), mine = RES.filter(x => x.id === 'CB' + num || x.id.startsWith('CB' + num + '-'));
+    const num = String(it.reservationID), mine = RES.filter(x => x.id === 'CB' + num || x.id.startsWith('CB' + num + '-') || (x.cb && x.cb.linked && x.cb.num === num));
     const st = mapStatus(it.status);
     if (mine.length && mine.every(x => x.cb && x.cb.mod === it.dateModified && x.cb.bal === r2(it.balance) && x.cb.st === it.status)) { out['sin cambios']++; continue; }
     if (mine.length && mine.every(x => x.status !== 'conf')) {
@@ -96,6 +96,10 @@ const mapSrc = v => { const l = String(v || '').toLowerCase(); if (l.includes('b
         rate: r2(T / nights), inclRate: true, src: mapSrc(d.source || it.sourceName), status: st, notes: (ex && ex.notes) || '',
         cb: { num, room: rn, total: T, paid: P, status: it.status, st: it.status, mod: it.dateModified, bal: r2(it.balance) } };
       if (ex && ex.status !== 'conf') { writes.push([id, { cb: Object.assign({}, ex.cb, { mod: it.dateModified, bal: r2(it.balance), st: it.status }) }, true]); out.operada++; return; }
+      if (!ex && st !== 'conf' && st !== 'in') { out.omitida = (out.omitida || 0) + 1; return; }
+      // Misma reserva capturada a mano en la app (walk-in o teléfono): se enlaza en lugar de duplicarla.
+      const twin = !ex && rid && RES.find(x => !x.id.startsWith('CB') && x.room === rid && x.arr === arr && (x.status === 'conf' || x.status === 'in' || x.status === 'out'));
+      if (twin) { if (!(twin.cb && twin.cb.num === num)) { writes.push([twin.id, { cb: Object.assign({}, o.cb, { linked: 1 }) }, true]); out.enlazada = (out.enlazada || 0) + 1; lines.push(`enlazada    ${id.slice(0, 6)}… · ${mask(guest.name)} · ${arr}→${dep} · hab ${rid} · ya estaba en la app`); } else out['sin cambios']++; return; }
       let act = 'nueva', why = '';
       if (ex) act = ex.arr === arr && ex.dep === dep && ex.room === rid && ex.status === st && ex.rate === o.rate ? 'sin cambios' : 'actualizar';
       if (rid && (st === 'conf' || st === 'in') && RES.some(x => x.id !== id && x.room === rid && (x.status === 'conf' || x.status === 'in') && x.arr < dep && arr < x.dep && !x.id.startsWith('CB' + num))) {
