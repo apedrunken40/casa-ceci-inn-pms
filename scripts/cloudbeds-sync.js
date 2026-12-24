@@ -5,8 +5,8 @@ const crypto = require('crypto');
 const admin = require('firebase-admin');
 const { splitRoom } = require('../report.js');
 
-const need = k => { const v = (process.env[k] || '').trim(); if (!v) { console.error(`Falta el secreto ${k}`); process.exit(1); } return v; };
-const KEY = need('CLOUDBEDS_API_KEY');
+const need = k => { const v = (process.env[k] || '').trim(); if (!v) throw new Error(`Falta el secreto ${k}`); return v; };
+let KEY = '';
 const DRY = process.env.DRY === '1';
 const BASE = 'https://api.cloudbeds.com/api/v1.3';
 const r2 = n => Math.round((+n || 0) * 100) / 100;
@@ -32,11 +32,12 @@ const mapStatus = s => ({ confirmed: 'conf', not_confirmed: 'conf', checked_in: 
 const mapSrc = v => { const l = String(v || '').toLowerCase(); if (l.includes('booking')) return 'Booking.com'; if (l.includes('expedia')) return 'Expedia'; if (l.includes('airbnb')) return 'Airbnb';
   if (l.includes('walk')) return 'Walk-in'; if (l.includes('tel') || l.includes('phone')) return 'Teléfono'; if (l.includes('agen')) return 'Agencia'; if (l.includes('web') || l.includes('motor') || l.includes('engine') || l.includes('direct') || l.includes('correo')) return 'Directo'; return 'Recepción'; };
 
-(async () => {
-  admin.initializeApp({ credential: admin.credential.cert(JSON.parse(need('FIREBASE_SA'))) });
+async function main() {
+  KEY = need('CLOUDBEDS_API_KEY');
+  if (!admin.apps.length) { if (process.env.FIREBASE_SA) admin.initializeApp({ credential: admin.credential.cert(JSON.parse(process.env.FIREBASE_SA)) }); else admin.initializeApp(); }
   const db = admin.firestore();
   const [h, o, rs] = await Promise.all([db.doc('cfg/hotel').get(), db.doc('cfg/ops').get(), db.collection('rooms').get()]);
-  if (!h.exists) { console.error('El hotel no está configurado en Firebase.'); process.exit(1); }
+  if (!h.exists) throw new Error('El hotel no está configurado en Firebase.');
   const cfg = h.data(), b = (o.exists && o.data().bdate) || new Date(Date.now() - 7 * 3600e3).toISOString().slice(0, 10);
   const rooms = rs.docs.map(d => Object.assign({}, d.data(), { id: d.id }));
   const room = id => rooms.find(x => x.id === id);
@@ -143,4 +144,6 @@ const mapSrc = v => { const l = String(v || '').toLowerCase(); if (l.includes('b
   const ch = out.nueva + out.actualizar + out.pago;
   if (ch) await db.collection('log').add({ at: new Date().toISOString(), u: 'Cloudbeds (automático)', a: 'Sincronización con Cloudbeds', d: `${out.nueva} nuevas · ${out.actualizar} actualizadas · ${out.pago} pagos` });
   console.log(`Listo: ${ch} cambios guardados.`);
-})().catch(e => { console.error('Error:', e.message); process.exit(1); });
+}
+module.exports = main;
+if (require.main === module) main().catch(e => { console.error('Error:', e.message); process.exit(1); });

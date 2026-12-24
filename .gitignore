@@ -1,4 +1,6 @@
 .env
+functions/jobs/
+functions/report.js
 node_modules
 scripts/node_modules/
 scripts/package-lock.json

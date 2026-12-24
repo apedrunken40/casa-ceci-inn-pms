@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       que:
-        description: 'Qué publicar: rules | functions | functions,recrear | rules,functions | rooms (solo lectura de Cloudbeds)'
+        description: 'Qué publicar (separado por comas): rules, functions, hosting, recrear | rooms (solo lectura de Cloudbeds)'
         required: true
         default: 'rules'
 
@@ -31,22 +31,27 @@ jobs:
         if: ${{ contains(github.event.inputs.que, 'functions') }}
         run: |
           gcloud auth activate-service-account --key-file="$RUNNER_TEMP/sa.json" --quiet
-          gcloud services enable cloudbilling.googleapis.com cloudfunctions.googleapis.com run.googleapis.com cloudbuild.googleapis.com artifactregistry.googleapis.com --project casa-ceci-inn --quiet
+          gcloud services enable cloudbilling.googleapis.com cloudscheduler.googleapis.com cloudfunctions.googleapis.com run.googleapis.com cloudbuild.googleapis.com artifactregistry.googleapis.com --project casa-ceci-inn --quiet
           sleep 30
       - name: Preparar funciones
         if: ${{ contains(github.event.inputs.que, 'functions') }}
         working-directory: functions
         run: |
+          mkdir -p jobs && cp ../scripts/cloudbeds-sync.js ../scripts/archivo-contable.js jobs/ && cp ../report.js .
           npm install --no-audit --no-fund
-          printf 'CLOUDBEDS_API_KEY=%s\n' "$CLOUDBEDS_API_KEY" > .env
+          { printf 'CLOUDBEDS_API_KEY=%s\n' "$CLOUDBEDS_API_KEY"; printf 'SMTP_USER=%s\n' "$SMTP_USER"; printf 'SMTP_PASS=%s\n' "$SMTP_PASS"; printf 'REPORT_TO=%s\n' "$REPORT_TO"; } > .env
         env:
           CLOUDBEDS_API_KEY: ${{ secrets.CLOUDBEDS_API_KEY }}
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_PASS: ${{ secrets.SMTP_PASS }}
+          REPORT_TO: ${{ secrets.REPORT_TO }}
       - name: Publicar
         if: ${{ github.event.inputs.que != 'rooms' }}
         run: |
           T=""
           case "$QUE" in *rules*) T="firestore:rules";; esac
           case "$QUE" in *functions*) T="${T:+$T,}functions";; esac
+          case "$QUE" in *hosting*) T="${T:+$T,}hosting";; esac
           case "$QUE" in *recrear*) npx -y firebase-tools@13 functions:delete cbPush --region us-central1 --project casa-ceci-inn --force || true;; esac
           npx -y firebase-tools@13 deploy --only "$T" --project casa-ceci-inn --non-interactive --force
         env:

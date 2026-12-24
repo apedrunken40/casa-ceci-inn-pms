@@ -6,14 +6,13 @@ const nodemailer = require('nodemailer');
 const XLSX = require('xlsx');
 const { buildDaily, planAudit, buildConta, weekStart, contaToWorkbook } = require('../report.js');
 
-const need = k => { const v = (process.env[k] || '').trim(); if (!v) { console.error(`Falta el secreto ${k} en GitHub (Settings → Secrets and variables → Actions).`); process.exit(1); } return v; };
+const need = k => { const v = (process.env[k] || '').trim(); if (!v) throw new Error(`Falta el secreto ${k}`); return v; };
 const addDays = (s, n) => { const d = new Date(s + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 const diffDays = (a, b) => Math.round((new Date(b + 'T00:00:00Z') - new Date(a + 'T00:00:00Z')) / 864e5);
 const newId = () => Date.now().toString(36) + crypto.randomBytes(3).toString('hex');
 
-(async () => {
-  const sa = JSON.parse(need('FIREBASE_SA'));
-  admin.initializeApp({ credential: admin.credential.cert(sa) });
+async function main() {
+  if (!admin.apps.length) { if (process.env.FIREBASE_SA) admin.initializeApp({ credential: admin.credential.cert(JSON.parse(process.env.FIREBASE_SA)) }); else admin.initializeApp(); }
   const db = admin.firestore();
   const log = (a, d) => db.collection('log').add({ at: new Date().toISOString(), u: 'Cierre automático', a, d });
 
@@ -31,7 +30,7 @@ const newId = () => Date.now().toString(36) + crypto.randomBytes(3).toString('he
     const [h, o, rs, vs, pk, ex, wk] = await Promise.all([db.doc('cfg/hotel').get(), db.doc('cfg/ops').get(), db.collection('rooms').get(), db.collection('res').where('dep', '>=', since).get(),
       db.collection('park').where('d', '>=', since).get(), db.collection('exp').where('d', '>=', since).get(), db.collection('week').get()]);
     const docs = q => q.docs.map(d => Object.assign({}, d.data(), { id: d.id }));
-    if (!h.exists) { console.error('El hotel no está configurado en Firebase.'); process.exit(1); }
+    if (!h.exists) throw new Error('El hotel no está configurado en Firebase.');
     return {
       cfg: Object.assign({}, h.data(), o.exists && o.data().bdate ? o.data() : {}),
       rooms: rs.docs.map(d => Object.assign({}, d.data(), { id: d.id })),
@@ -92,4 +91,6 @@ const newId = () => Date.now().toString(36) + crypto.randomBytes(3).toString('he
   await log('Archivo contable enviado', `${date} · a ${to}`);
   if (!manual) await mailDoc.set({ lastSent: date, at: new Date().toISOString() });
   console.log('Enviado:', info.messageId, 'para', to, 'fecha', date);
-})().catch(e => { console.error('Error en el cierre diario:', e.message); process.exit(1); });
+}
+module.exports = main;
+if (require.main === module) main().catch(e => { console.error('Error en el cierre diario:', e.message); process.exit(1); });

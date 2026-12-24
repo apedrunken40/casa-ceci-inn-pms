@@ -1,5 +1,6 @@
 // v2 · Funciones de Casa Ceci Inn: crear y cancelar en Cloudbeds las reservas capturadas en la app (walk-in, teléfono, etc.).
 const { onCall, HttpsError } = require('firebase-functions/v2/https');
+const { onSchedule } = require('firebase-functions/v2/scheduler');
 const admin = require('firebase-admin');
 admin.initializeApp();
 const db = admin.firestore();
@@ -110,4 +111,14 @@ exports.cbPush = onCall({ region: 'us-central1', timeoutSeconds: 60, maxInstance
     return { ok: true };
   }
   throw new HttpsError('invalid-argument', 'Acción no válida.');
+});
+
+// Reservas de Cloudbeds → app, cada 10 minutos (antes lo hacía GitHub cada 15).
+exports.syncCloudbeds = onSchedule({ schedule: 'every 10 minutes', timeZone: 'America/Mazatlan', region: 'us-central1', timeoutSeconds: 300, maxInstances: 1, retryCount: 0 }, async () => {
+  await require('./jobs/cloudbeds-sync.js')();
+});
+
+// Cierre diario: auditoría nocturna + archivo contable por correo, 11:05 p. m. hora de San José del Cabo.
+exports.cierreDiario = onSchedule({ schedule: '5 23 * * *', timeZone: 'America/Mazatlan', region: 'us-central1', timeoutSeconds: 540, memory: '512MiB', maxInstances: 1, retryCount: 3 }, async () => {
+  await require('./jobs/archivo-contable.js')();
 });
