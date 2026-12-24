@@ -1,0 +1,32 @@
+name: Cloudbeds → app (sincronización automática)
+
+on:
+  workflow_dispatch:
+    inputs:
+      prueba:
+        description: 'Modo prueba (solo muestra, no guarda): si / no'
+        required: false
+        default: 'si'
+
+concurrency:
+  group: cloudbeds-sync
+  cancel-in-progress: false
+
+jobs:
+  sincronizar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Instalar dependencias
+        working-directory: scripts
+        run: npm install --no-audit --no-fund
+      - name: Sincronizar
+        run: node scripts/cloudbeds-sync.js
+        env:
+          CLOUDBEDS_API_KEY: ${{ secrets.CLOUDBEDS_API_KEY }}
+          FIREBASE_SA: ${{ secrets.FIREBASE_SA }}
+          DRY: ${{ (github.event_name == 'workflow_dispatch' && github.event.inputs.prueba != 'no') && '1' || '0' }}
