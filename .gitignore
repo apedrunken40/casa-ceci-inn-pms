@@ -1,2 +1,4 @@
+.env
+node_modules
 scripts/node_modules/
 scripts/package-lock.json

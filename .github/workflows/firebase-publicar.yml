@@ -1,0 +1,47 @@
+name: Firebase · publicar (reglas y funciones)
+
+on:
+  workflow_dispatch:
+    inputs:
+      que:
+        description: 'Qué publicar: rules | functions | rules,functions | rooms (solo lectura de Cloudbeds)'
+        required: true
+        default: 'rules'
+
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Leer habitaciones de Cloudbeds
+        if: ${{ github.event.inputs.que == 'rooms' }}
+        run: node scripts/cloudbeds-rooms.js
+        env:
+          CLOUDBEDS_API_KEY: ${{ secrets.CLOUDBEDS_API_KEY }}
+      - name: Credenciales
+        if: ${{ github.event.inputs.que != 'rooms' }}
+        run: echo "$FIREBASE_SA" > "$RUNNER_TEMP/sa.json"
+        env:
+          FIREBASE_SA: ${{ secrets.FIREBASE_SA }}
+      - name: Preparar funciones
+        if: ${{ contains(github.event.inputs.que, 'functions') }}
+        working-directory: functions
+        run: |
+          npm install --no-audit --no-fund
+          printf 'CLOUDBEDS_API_KEY=%s\n' "$CLOUDBEDS_API_KEY" > .env
+        env:
+          CLOUDBEDS_API_KEY: ${{ secrets.CLOUDBEDS_API_KEY }}
+      - name: Publicar
+        if: ${{ github.event.inputs.que != 'rooms' }}
+        run: |
+          T=""
+          case "$QUE" in *rules*) T="firestore:rules";; esac
+          case "$QUE" in *functions*) T="${T:+$T,}functions";; esac
+          npx -y firebase-tools@13 deploy --only "$T" --project casa-ceci-inn --non-interactive --force
+        env:
+          QUE: ${{ github.event.inputs.que }}
+          GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/sa.json
