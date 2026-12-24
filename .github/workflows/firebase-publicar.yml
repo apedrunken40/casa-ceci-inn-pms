@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       que:
-        description: 'Qué publicar: rules | functions | rules,functions | rooms (solo lectura de Cloudbeds)'
+        description: 'Qué publicar: rules | functions | functions,recrear | rules,functions | rooms (solo lectura de Cloudbeds)'
         required: true
         default: 'rules'
 
@@ -47,6 +47,7 @@ jobs:
           T=""
           case "$QUE" in *rules*) T="firestore:rules";; esac
           case "$QUE" in *functions*) T="${T:+$T,}functions";; esac
+          case "$QUE" in *recrear*) npx -y firebase-tools@13 functions:delete cbPush --region us-central1 --project casa-ceci-inn --force || true;; esac
           npx -y firebase-tools@13 deploy --only "$T" --project casa-ceci-inn --non-interactive --force
         env:
           QUE: ${{ github.event.inputs.que }}
