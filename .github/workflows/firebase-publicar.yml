@@ -27,6 +27,17 @@ jobs:
         run: echo "$FIREBASE_SA" > "$RUNNER_TEMP/sa.json"
         env:
           FIREBASE_SA: ${{ secrets.FIREBASE_SA }}
+      - name: Mantenimiento (respaldo diario y limpieza)
+        if: ${{ contains(github.event.inputs.que, 'mantenimiento') }}
+        run: |
+          gcloud auth activate-service-account --key-file="$RUNNER_TEMP/sa.json" --quiet
+          gcloud config set project casa-ceci-inn --quiet
+          if gcloud firestore backups schedules list --database='(default)' --format='value(name)' | grep -q .; then echo "Respaldo diario ya existe"; else gcloud firestore backups schedules create --database='(default)' --recurrence=daily --retention=7d; fi
+          gcloud firestore backups schedules list --database='(default)'
+          cat > "$RUNNER_TEMP/policy.json" <<'JSON'
+          [{"name":"borrar-viejas","action":{"type":"Delete"},"condition":{"olderThan":"86400s"}},{"name":"conservar-recientes","action":{"type":"Keep"},"mostRecentVersions":{"keepCount":2}}]
+          JSON
+          gcloud artifacts repositories set-cleanup-policies gcf-artifacts --location=us-central1 --policy="$RUNNER_TEMP/policy.json" --no-dry-run --quiet && echo "Limpieza automática configurada"
       - name: Activar APIs necesarias
         if: ${{ contains(github.event.inputs.que, 'functions') }}
         run: |
@@ -46,7 +57,7 @@ jobs:
           SMTP_PASS: ${{ secrets.SMTP_PASS }}
           REPORT_TO: ${{ secrets.REPORT_TO }}
       - name: Publicar
-        if: ${{ github.event.inputs.que != 'rooms' }}
+        if: ${{ github.event.inputs.que != 'rooms' && github.event.inputs.que != 'mantenimiento' }}
         run: |
           T=""
           case "$QUE" in *rules*) T="firestore:rules";; esac
