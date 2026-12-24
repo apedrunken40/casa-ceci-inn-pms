@@ -1,6 +1,9 @@
 name: Cloudbeds → app (sincronización automática)
 
 on:
+  schedule:
+    # Cada 15 minutos (GitHub a veces lo retrasa unos minutos).
+    - cron: '*/15 * * * *'
   workflow_dispatch:
     inputs:
       prueba:
