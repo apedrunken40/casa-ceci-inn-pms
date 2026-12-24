@@ -27,6 +27,12 @@ jobs:
         run: echo "$FIREBASE_SA" > "$RUNNER_TEMP/sa.json"
         env:
           FIREBASE_SA: ${{ secrets.FIREBASE_SA }}
+      - name: Activar APIs necesarias
+        if: ${{ contains(github.event.inputs.que, 'functions') }}
+        run: |
+          gcloud auth activate-service-account --key-file="$RUNNER_TEMP/sa.json" --quiet
+          gcloud services enable cloudbilling.googleapis.com cloudfunctions.googleapis.com run.googleapis.com cloudbuild.googleapis.com artifactregistry.googleapis.com --project casa-ceci-inn --quiet
+          sleep 30
       - name: Preparar funciones
         if: ${{ contains(github.event.inputs.que, 'functions') }}
         working-directory: functions
