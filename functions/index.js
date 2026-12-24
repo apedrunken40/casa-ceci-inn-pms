@@ -1,4 +1,4 @@
-// v2 · Funciones de Casa Ceci Inn: crear y cancelar en Cloudbeds las reservas capturadas en la app (walk-in, teléfono, etc.).
+// v3 · Funciones de Casa Ceci Inn: crear y cancelar en Cloudbeds las reservas capturadas en la app (walk-in, teléfono, etc.).
 const { onCall, HttpsError } = require('firebase-functions/v2/https');
 const { onSchedule } = require('firebase-functions/v2/scheduler');
 const admin = require('firebase-admin');
@@ -98,7 +98,7 @@ exports.cbPush = onCall({ region: 'us-central1', timeoutSeconds: 60, maxInstance
     const sub = (res.unassigned && res.unassigned[0] && res.unassigned[0].subReservationID) || '';
     let assigned = false;
     try { await cb('postRoomAssign', { propertyID: c.pid, reservationID: num, subReservationID: sub, newRoomID: m.roomID }, 'POST'); assigned = true; } catch (e) { assigned = false; }
-    await ref.set({ cb: Object.assign({}, r.cb || {}, { num, pushed: 1, linked: 1, at: new Date().toISOString(), total: res.grandTotal || 0, assigned }), cbBlocked: true, cbBy: who + ' (automático)', cbAt: new Date().toISOString() }, { merge: true });
+    await ref.set({ cb: Object.assign({}, r.cb || {}, { num, sub, pushed: 1, linked: 1, at: new Date().toISOString(), total: res.grandTotal || 0, assigned }), cbBlocked: true, cbBy: who + ' (automático)', cbAt: new Date().toISOString() }, { merge: true });
     await db.collection('log').add({ at: new Date().toISOString(), u: who, a: 'Creada en Cloudbeds', d: `Hab. ${r.room} · ${r.arr} a ${r.dep} · Cloudbeds ${num}` });
     return { ok: true, num, assigned };
   }
@@ -109,6 +109,38 @@ exports.cbPush = onCall({ region: 'us-central1', timeoutSeconds: 60, maxInstance
     await ref.set({ cb: Object.assign({}, r.cb, { canceled: 1 }) }, { merge: true });
     await db.collection('log').add({ at: new Date().toISOString(), u: who, a: 'Cancelada en Cloudbeds', d: `Hab. ${r.room} · Cloudbeds ${r.cb.num}` });
     return { ok: true };
+  }
+  if (action === 'status') {
+    // Check-in / check-out hechos en la app → mismo estado en Cloudbeds (reservas creadas en la app o importadas de Cloudbeds).
+    const st = { in: 'checked_in', out: 'checked_out' }[(req.data || {}).st];
+    if (!st) throw new HttpsError('invalid-argument', 'Estado no válido.');
+    if (!(r.cb && r.cb.num) || r.cb.canceled) return { ok: true, skipped: true };
+    await cb('putReservation', { propertyID: c.pid, reservationID: r.cb.num, status: st }, 'PUT');
+    await ref.set({ cb: Object.assign({}, r.cb, { st }) }, { merge: true });
+    await db.collection('log').add({ at: new Date().toISOString(), u: who, a: st === 'checked_in' ? 'Check-in en Cloudbeds' : 'Check-out en Cloudbeds', d: `Hab. ${r.room} · Cloudbeds ${r.cb.num}` });
+    return { ok: true };
+  }
+
+  if (action === 'update') {
+    // Cambio de fechas o habitación de una reserva creada desde la app.
+    if (!(r.cb && r.cb.num && r.cb.pushed) || r.cb.canceled) return { ok: true, skipped: true };
+    const m = c.map[r.room];
+    if (!m) throw new HttpsError('failed-precondition', `La habitación ${r.room || '(sin asignar)'} no existe en Cloudbeds.`);
+    const cur = (await cb('getReservation', { propertyID: c.pid, reservationID: r.cb.num })).data || {};
+    const leg = (cur.assigned && cur.assigned[0]) || (cur.unassigned && cur.unassigned[0]) || {};
+    const sub = leg.subReservationID || r.cb.sub || '';
+    const p = { propertyID: c.pid, reservationID: r.cb.num,
+      'rooms[0][roomTypeID]': m.roomTypeID, 'rooms[0][checkinDate]': r.arr, 'rooms[0][checkoutDate]': r.dep,
+      'rooms[0][adults]': String(Math.max(1, +r.ad || 1)), 'rooms[0][children]': String(+r.ch || 0) };
+    if (sub) p['rooms[0][subReservationID]'] = sub;
+    const up = await cb('putReservation', p, 'PUT');
+    const d = up.data || {};
+    const nl = (d.assigned && d.assigned[0]) || (d.unassigned && d.unassigned[0]) || {};
+    let assigned = !!(d.assigned && d.assigned[0] && String(d.assigned[0].roomID) === m.roomID);
+    if (!assigned) { try { await cb('postRoomAssign', { propertyID: c.pid, reservationID: r.cb.num, subReservationID: nl.subReservationID || sub, newRoomID: m.roomID }, 'POST'); assigned = true; } catch (e) { assigned = false; } }
+    await ref.set({ cb: Object.assign({}, r.cb, { sub: nl.subReservationID || sub, assigned, upd: new Date().toISOString() }) }, { merge: true });
+    await db.collection('log').add({ at: new Date().toISOString(), u: who, a: 'Cambio enviado a Cloudbeds', d: `Hab. ${r.room} · ${r.arr} a ${r.dep} · Cloudbeds ${r.cb.num}` });
+    return { ok: true, assigned };
   }
   throw new HttpsError('invalid-argument', 'Acción no válida.');
 });

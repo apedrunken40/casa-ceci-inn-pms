@@ -560,7 +560,7 @@ V.config=()=>{const c=S.cfg;
   return `<section class="card"><h2 style="margin-bottom:10px">Hotel</h2><div class="g3">
   ${fld('c_name','Nombre del hotel',c.name)}${fld('c_cur','Moneda (código ISO)',c.cur)}${fld('c_iva','IVA federal %',c.iva,'number')}${fld('c_ish','ISH Baja California Sur %',c.ish,'number')}${fld('c_dsa','Saneamiento ambiental Los Cabos ($ por habitación por noche)',c.dsa||0,'number')}<label class="ck" style="align-self:end"><input type="checkbox" id="c_incl"${incl(c)?' checked':''}>Los precios ya incluyen impuestos</label>${fld('c_bd','Fecha de negocio',c.bdate,'date')}${fld('c_att','Recamaristas (separadas por coma)',(c.att||[]).join(', '))}
   </div><div class="mf"><button class="btn pri" data-act="savecfg">Guardar datos del hotel</button></div></section>
-  <section class="card"><h2 style="margin-bottom:10px">Caja y comisiones</h2><div class="g3">${fld('cj_a','Comisión Airbnb %',(c.com||{}).airbnb??3.71,'number')}${fld('cj_s','Comisión Cloud/Stripe %',(c.com||{}).stripe??10.6,'number')}${fld('cj_m','Comisión MercadoPago %',(c.com||{}).mp??3.76,'number')}${fld('cj_fx','Tipo de cambio USD (pesos)',c.fx||18,'number')}${fld('cj_w','Trabajadores del estacionamiento (separados por coma)',(c.parkStaff||['LUIS','JESUS','ANDRES','CHRISTOPER']).join(', '))}${fld('cj_c','Fondo de cambio estacionamiento',c.parkCambio??250,'number')}${fld('cj_r','Referencia de transferencias (Diferencia)',c.transRef??15000,'number')}</div><div class="mf"><button class="btn pri" data-act="savecaja">Guardar caja</button></div></section>${S.mode==='fb'?`<section class="card"><h2 style="margin-bottom:10px">Cloudbeds</h2><p class="mu" style="margin-top:0">Las reservas de Cloudbeds (Booking, Airbnb, Expedia…) entran solas a la app cada 15 minutos.</p><label class="ck"><input type="checkbox" id="cb_auto"${c.cbAuto?' checked':''}>Crear automáticamente en Cloudbeds las reservas que se capturan en la app (walk-in, teléfono, directo…)</label><div class="mf"><button class="btn" data-act="savecb">Guardar</button></div></section>`:''}
+  <section class="card"><h2 style="margin-bottom:10px">Caja y comisiones</h2><div class="g3">${fld('cj_a','Comisión Airbnb %',(c.com||{}).airbnb??3.71,'number')}${fld('cj_s','Comisión Cloud/Stripe %',(c.com||{}).stripe??10.6,'number')}${fld('cj_m','Comisión MercadoPago %',(c.com||{}).mp??3.76,'number')}${fld('cj_fx','Tipo de cambio USD (pesos)',c.fx||18,'number')}${fld('cj_w','Trabajadores del estacionamiento (separados por coma)',(c.parkStaff||['LUIS','JESUS','ANDRES','CHRISTOPER']).join(', '))}${fld('cj_c','Fondo de cambio estacionamiento',c.parkCambio??250,'number')}${fld('cj_r','Referencia de transferencias (Diferencia)',c.transRef??15000,'number')}</div><div class="mf"><button class="btn pri" data-act="savecaja">Guardar caja</button></div></section>${S.mode==='fb'?`<section class="card"><h2 style="margin-bottom:10px">Cloudbeds</h2><p class="mu" style="margin-top:0">Las reservas de Cloudbeds (Booking, Airbnb, Expedia…) entran solas a la app cada 15 minutos.</p><label class="ck"><input type="checkbox" id="cb_auto"${c.cbAuto?' checked':''}>Enviar a Cloudbeds lo que se hace en la app: reservas nuevas (walk-in, teléfono, directo…), cancelaciones, cambios de fechas o habitación, check-in y check-out</label><div class="mf"><button class="btn" data-act="savecb">Guardar</button></div></section>`:''}
   <section class="card"><div class="ch"><h2>Habitaciones y precios</h2><button class="btn" data-act="preset">Cargar habitaciones como en Cloudbeds</button></div><p class="mu" style="margin-top:0">El precio es por noche <b>antes de impuestos</b>; la app agrega IVA, ISH y saneamiento al cargar cada noche. Se aplica automáticamente al asignar la habitación en una reserva. Recepción no puede cambiarlo; solo administración.</p><div class="scroll"><table class="stack"><thead><tr><th>Hab.</th><th>Nombre (Cloudbeds)</th><th>Camas y amenidades</th><th>Cap.</th><th>Tipo</th><th>Precio por noche (más impuestos)</th><th>Estado</th><th></th></tr></thead><tbody>
   ${S.rooms.slice().sort(cmpRoom).map(x=>`<tr><td><b>${esc(x.num)}</b></td><td><input data-rnm="${esc(x.id)}" value="${esc(x.name||'')}" style="min-width:170px"></td><td><input data-rbd="${esc(x.id)}" value="${esc(x.beds||'')}" style="min-width:220px"></td><td><input type="number" min="0" data-rcp="${esc(x.id)}" value="${esc(x.cap||'')}" style="width:70px"></td><td>${x.area?areaLabel(x):`<select data-rt="${esc(x.id)}">${c.types.map(t=>opt(t.code,t.name,x.type)).join('')}</select>`}</td><td>${x.area?'<span class="mu">No se renta</span>':`<input type="number" min="0" step="1" data-rp="${esc(x.id)}" value="${esc(x.rate??'')}" placeholder="${esc(priceOf('',x.type))}" style="width:140px">`}</td><td class="h-${x.hk}">${HK[x.hk]}</td><td><button class="btn sm dng" data-delroom="${esc(x.id)}">Eliminar</button></td></tr>`).join('')}
   </tbody></table></div><p class="mu" style="font-size:13px">Los cambios de precio se guardan al salir del campo. No modifican reservas ya hechas.</p>
@@ -633,7 +633,9 @@ const r0=()=>M.id?S.res.find(x=>x.id===M.id):null;
 const DIRECT=['Recepción','Walk-in','Teléfono','Directo','Agencia','Corporativo'];
 const needCb=o=>!o.cb&&DIRECT.includes(o.src);
 const CBAUTO=()=>S.mode==='fb'&&S.cfg.cbAuto===true&&!!(window.firebase&&firebase.functions);
-function cbCall(action,resId){return firebase.app().functions('us-central1').httpsCallable('cbPush')({action,resId}).then(r=>r.data)}
+function cbCall(action,resId,extra){return firebase.app().functions('us-central1').httpsCallable('cbPush')(Object.assign({action,resId},extra||{})).then(r=>r.data)}
+function cbPushSt(r,st){if(!CBAUTO()||!r||!r.cb||!r.cb.num||r.cb.canceled)return;
+  cbCall('status',r.id,{st}).then(()=>toast(st==='in'?'Check-in también registrado en Cloudbeds':'Check-out también registrado en Cloudbeds'),e=>toast(`No se pudo registrar en Cloudbeds (${(e&&e.message)||'error'}). Hazlo allá a mano.`,1))}
 function cbCreate(o){toast('Creando la reserva en Cloudbeds…');
   return cbCall('create',o.id).then(d=>{toast(d.already?'Ya estaba en Cloudbeds':`Reserva creada en Cloudbeds (${d.num})${d.assigned?'':' · asigna la habitación en Cloudbeds'}`)},
     e=>{const msg=(e&&e.message)||'error';const r=S.res.find(x=>x.id===o.id);if(r)put('res',r.id,Object.assign({},r,{cbErr:msg}));
@@ -654,7 +656,8 @@ function saveForm(){
   const ck=$('#f_cbk'),changed=!r||r.arr!==o.arr||r.dep!==o.dep||r.room!==o.room;
   const auto=CBAUTO()&&needCb(o)&&(o.status==='conf'||o.status==='in');
   if(auto&&!o.room){toast('Asigna la habitación para poder crearla en Cloudbeds',1);return null}
-  if(r&&r.cb&&r.cb.pushed&&changed)setTimeout(()=>toast('Cambiaste fechas o habitación: haz el mismo cambio en Cloudbeds',1),600);
+  const upd=r&&r.cb&&r.cb.pushed&&!r.cb.canceled&&(changed||r.ad!==o.ad||r.ch!==o.ch)&&(o.status==='conf'||o.status==='in');
+  if(r&&r.cb&&!r.cb.pushed&&changed&&(o.status==='conf'||o.status==='in'))setTimeout(()=>toast('Esta reserva viene de Cloudbeds: haz el mismo cambio de fechas o habitación allá',1),600);
   if(!auto&&needCb(o)&&(o.status==='conf'||o.status==='in')){
     if(!ck||!ck.checked){toast('Primero bloquea la habitación y fechas en Cloudbeds, y marca la casilla',1);const w=$('#f_cbw');if(w){w.hidden=false;w.scrollIntoView({block:'center'})}return null}
     if(changed||!r.cbBlocked){o.cbBlocked=true;o.cbBy=S.uname||'';o.cbAt=new Date().toISOString();setTimeout(()=>logAct('Bloqueo en Cloudbeds',`${o.guest.name} · hab. ${rnum(o)} · ${D.f(o.arr)} – ${D.f(o.dep)}`),0)}}
@@ -662,6 +665,7 @@ function saveForm(){
   if(r&&r.status==='in'&&r.room&&r.room!==o.room){if(!o.room){toast('Un huésped en casa debe tener habitación',1);return null}const old=room(r.room);if(old)put('rooms',old.id,Object.assign({},old,{hk:'sucia'}))}
   const pw=put('res',o.id,o);M.id=o.id;
   if(auto)Promise.resolve(pw).then(()=>cbCreate(o));
+  else if(upd&&CBAUTO()){toast('Actualizando en Cloudbeds…');Promise.resolve(pw).then(()=>cbCall('update',o.id)).then(d=>{if(!d.skipped)toast(`Cambio guardado también en Cloudbeds${d.assigned?'':' · asigna la habitación allá'}`)},e=>ask('Cloudbeds no aceptó el cambio',`${(e&&e.message)||'error'}. En la app quedó el cambio, pero en Cloudbeds sigue como antes. Hazlo allá a mano o elige otra habitación o fechas.`,'Entendido',()=>{}))}
   return o;
 }
 function doCheckin(){
@@ -670,12 +674,12 @@ function doCheckin(){
   if(!o.room){toast('Asigna una habitación antes del check-in',1);drawModal();return}
   const x=room(o.room);if(x.hk==='sucia'||x.hk==='fuera'){toast(`La habitación ${x.num} está ${HK[x.hk].toLowerCase()}. Elige otra o márcala limpia en Ama de llaves.`,1);drawModal();return}
   if(S.res.some(y=>y.id!==o.id&&y.status==='in'&&y.room===o.room)){toast('Ya hay un huésped en casa en esa habitación',1);return}
-  put('res',o.id,Object.assign({},o,{status:'in',arr:b,cin:new Date().toISOString()}));toast(`Check-in de ${o.guest.name} · habitación ${x.num}`);logAct('Check-in',`${o.guest.name} · hab. ${x.num} · ${o.id}`);drawModal();
+  Promise.resolve(put('res',o.id,Object.assign({},o,{status:'in',arr:b,cin:new Date().toISOString()}))).then(()=>cbPushSt(o,'in'));toast(`Check-in de ${o.guest.name} · habitación ${x.num}`);logAct('Check-in',`${o.guest.name} · hab. ${x.num} · ${o.id}`);drawModal();
 }
 function doCheckout(id){
   const r=S.res.find(x=>x.id===id);if(!r||r.status!=='in')return;const bl=bal(r);
   if(Math.abs(bl)>0.05){openRes(id,'folio');toast(bl>0?`Saldo pendiente de ${m(bl)}: registra el pago antes de la salida`:`Saldo a favor de ${m(-bl)}: registra la devolución antes de la salida`,1);return}
-  const b=B();put('res',id,Object.assign({},r,{status:'out',dep:r.dep>b?b:r.dep,cout:new Date().toISOString()}));
+  const b=B();Promise.resolve(put('res',id,Object.assign({},r,{status:'out',dep:r.dep>b?b:r.dep,cout:new Date().toISOString()}))).then(()=>cbPushSt(r,'out'));
   const x=room(r.room);if(x)put('rooms',x.id,Object.assign({},x,{hk:'sucia',hkBy:S.uname||'',hkAt:new Date().toISOString()}));
   toast(`Check-out de ${r.guest.name}. Habitación ${x?x.num:''} enviada a limpieza`);logAct('Check-out',`${r.guest.name} · hab. ${x?x.num:''} · total ${m(sumK(r,'c'))}`);if(!$('#ov').hidden)drawModal();
 }
