@@ -1,4 +1,4 @@
-// Funciones de Casa Ceci Inn: crear y cancelar en Cloudbeds las reservas capturadas en la app (walk-in, teléfono, etc.).
+// v2 · Funciones de Casa Ceci Inn: crear y cancelar en Cloudbeds las reservas capturadas en la app (walk-in, teléfono, etc.).
 const { onCall, HttpsError } = require('firebase-functions/v2/https');
 const admin = require('firebase-admin');
 admin.initializeApp();
