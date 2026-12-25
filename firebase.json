@@ -9,7 +9,8 @@
       "scripts/**",
       "firestore.rules",
       "README.md",
-      "functions/**"
+      "functions/**",
+      "src/**"
     ],
     "headers": [
       {
